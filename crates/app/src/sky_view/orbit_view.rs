@@ -187,6 +187,11 @@ impl OrbitView {
         }
     }
 
+    /// Turns the camera around the Earth's axis, as the welcome's slow drift.
+    pub fn turn(&mut self, angle_rad: f64) {
+        self.yaw_rad = (self.yaw_rad + angle_rad).rem_euclid(std::f64::consts::TAU);
+    }
+
     pub fn step(&mut self, seconds: f64) -> bool {
         self.log_distance.step(seconds)
     }

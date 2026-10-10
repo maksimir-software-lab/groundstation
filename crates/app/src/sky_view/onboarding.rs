@@ -355,11 +355,16 @@ impl SkyView {
 
         match step {
             Step::Welcome => column()
-                .child(headline(theme, &key, &["The night sky,", "live."], 0.15))
+                .child(headline(
+                    theme,
+                    &key,
+                    &["Everything in orbit,", "live."],
+                    0.15,
+                ))
                 .child(subtitle(
                     theme,
                     &key,
-                    "Every star, planet and satellite above you, right now.",
+                    "Every active satellite around Earth, tracked from where you stand.",
                     0.75,
                 ))
                 .into_any_element(),
@@ -399,9 +404,9 @@ impl SkyView {
                     div()
                         .flex()
                         .gap(px(32.0))
-                        .child(gesture(theme, &key, "Drag", "to look around", 0.35))
-                        .child(gesture(theme, &key, "Scroll", "to zoom in", 0.5))
-                        .child(gesture(theme, &key, "Click", "to identify", 0.65)),
+                        .child(gesture(theme, &key, "Drag", "to turn the Earth", 0.35))
+                        .child(gesture(theme, &key, "Scroll", "to fly closer", 0.5))
+                        .child(gesture(theme, &key, "Click", "to pick a satellite", 0.65)),
                 )
                 .into_any_element(),
             Step::GroundStation => column()
@@ -409,15 +414,15 @@ impl SkyView {
                 .child(headline(
                     theme,
                     &key,
-                    &["Everything in orbit,", "one key away."],
+                    &["Passes, tracks,", "telemetry."],
                     0.1,
                 ))
                 .child(
                     div()
                         .flex()
                         .gap(px(48.0))
-                        .child(shortcut(theme, &key, "G", "Ground station", 0.6))
-                        .child(shortcut(theme, &key, "O", "Orbit view", 0.72)),
+                        .child(shortcut(theme, &key, "O", "Orbit or sky", 0.6))
+                        .child(shortcut(theme, &key, "/", "Find a satellite", 0.72)),
                 )
                 .into_any_element(),
         }
@@ -458,7 +463,7 @@ impl SkyView {
                             theme,
                             match step {
                                 Step::Welcome => "Begin",
-                                Step::GroundStation => "Start stargazing",
+                                Step::GroundStation => "Start tracking",
                                 Step::Location | Step::Controls => "Continue",
                             },
                         )

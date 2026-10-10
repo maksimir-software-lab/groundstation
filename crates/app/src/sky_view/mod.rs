@@ -587,7 +587,10 @@ impl SkyView {
         let is_onboarding_moving = self.onboarding.step(frame_seconds);
         let is_sky_drifting = self.is_onboarding_capturing_keys();
 
-        if is_sky_drifting {
+        if is_sky_drifting && self.orbit_view.is_active {
+            self.orbit_view
+                .turn(onboarding::SKY_DRIFT_RAD_PER_SECOND * frame_seconds);
+        } else if is_sky_drifting {
             self.camera.azimuth_rad = (self.camera.azimuth_rad
                 + onboarding::SKY_DRIFT_RAD_PER_SECOND * frame_seconds)
                 .rem_euclid(TAU);
@@ -1445,12 +1448,14 @@ impl Render for SkyView {
                 .child(Self::header(theme, cx))
                 .children(self.compass(theme).filter(|_| is_chrome_visible))
                 .children(is_chrome_visible.then(|| self.toolbar(theme, cx)))
-                .child(self.view_switch(theme, cx))
+                .children(is_chrome_visible.then(|| self.view_switch(theme, cx)))
                 .children(self.time_panel(theme, cx))
                 .children(self.layers_panel(theme, cx))
                 .children(self.settings_panel(theme, cx))
                 .children(
-                    (self.panels.layers.target() < 0.5 && self.panels.settings.target() < 0.5)
+                    (is_chrome_visible
+                        && self.panels.layers.target() < 0.5
+                        && self.panels.settings.target() < 0.5)
                         .then(|| self.ground_station_panel(&scene, theme, cx)),
                 )
                 .children(globe_overlay)
