@@ -357,7 +357,7 @@ impl Globe {
             marker_opacity: openness,
             map_rect: overlays.map_rect,
             map_opacity: overlays.map_opacity,
-            light_pollution_opacity: overlays.light_pollution_opacity,
+            light_pollution_opacity: 0.0,
             padding: [0.0; 2],
         }
     }
@@ -369,7 +369,6 @@ pub struct GlobeOverlays {
     /// The street map's Web Mercator rectangle: left, top, width, height in `0..1`.
     pub map_rect: [f32; 4],
     pub map_opacity: f32,
-    pub light_pollution_opacity: f32,
 }
 
 #[cfg(test)]

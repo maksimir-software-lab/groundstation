@@ -464,17 +464,11 @@ impl SkyView {
         } else {
             Some(super::time_panel::format_rate(rate))
         };
-        let bortle_text = scene
-            .visibility
-            .is_enabled(Layer::LightPollution)
-            .then(|| format!("Bortle {}", self.sky_quality.bortle_class));
         let details = [
             Some(format!(
                 "FOV {}",
                 format_angle(self.camera.field_of_view_rad)
             )),
-            Some(format!("Limit {:.1}", scene.limiting_magnitude).replace('-', "−")),
-            bortle_text,
             rate_text,
         ]
         .into_iter()
@@ -568,10 +562,9 @@ impl SkyView {
                 }
                 Icon::Clock => view.toggle_time_panel(cx),
                 Icon::Earth => view.toggle_location_picker(cx),
-                Icon::Satellite => view.toggle_ground_station(cx),
+                Icon::Satellite => view.toggle_orbit_view(cx),
                 Icon::Layers => view.toggle_layers_panel(cx),
                 Icon::Atmosphere => view.toggle_layer(Layer::Atmosphere, cx),
-                Icon::LightPollution => view.toggle_layer(Layer::LightPollution, cx),
                 Icon::Night => view.toggle_night_vision(cx),
                 Icon::Help => {
                     let target = 1.0 - view.panels.help.target();
@@ -614,11 +607,7 @@ impl SkyView {
                 (Icon::Search, "Search  /", self.panels.search.target() > 0.5),
                 (Icon::Clock, "Time  T", self.panels.time.target() > 0.5),
                 (Icon::Earth, "Location  W", self.globe.is_open()),
-                (
-                    Icon::Satellite,
-                    "Ground station  G",
-                    self.ground_station.is_enabled,
-                ),
+                (Icon::Satellite, "Orbit view  O", self.orbit_view.is_active),
             ],
             vec![
                 (Icon::Layers, "Layers  L", self.panels.layers.target() > 0.5),
@@ -626,11 +615,6 @@ impl SkyView {
                     Icon::Atmosphere,
                     "Atmosphere  7",
                     self.layers.is_enabled(Layer::Atmosphere),
-                ),
-                (
-                    Icon::LightPollution,
-                    "Light pollution  8",
-                    self.layers.is_enabled(Layer::LightPollution),
                 ),
                 (
                     Icon::Night,

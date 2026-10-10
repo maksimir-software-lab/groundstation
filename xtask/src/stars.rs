@@ -2,8 +2,10 @@ use std::{collections::HashMap, path::Path};
 
 use anyhow::{Context, Result};
 use flate2::read::GzDecoder;
+use groundstation_astro::catalog::{
+    NameTable, ObjectNames, StarDetails, StarRecord, encode_records,
+};
 use serde::Deserialize;
-use groundstation_astro::catalog::{NameTable, ObjectNames, StarDetails, StarRecord, encode_records};
 
 use crate::{
     download,

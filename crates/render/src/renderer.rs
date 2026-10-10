@@ -1,7 +1,7 @@
 use std::{borrow::Cow, mem::size_of};
 
-use raw_window_handle::{RawDisplayHandle, RawWindowHandle};
 use groundstation_assets::{TextureError, mip_extent};
+use raw_window_handle::{RawDisplayHandle, RawWindowHandle};
 use thiserror::Error;
 use wgpu::util::DeviceExt;
 

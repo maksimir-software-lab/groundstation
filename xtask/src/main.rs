@@ -96,7 +96,7 @@ fn main() -> Result<()> {
             let entries: Vec<(String, Vec<u8>)> = milky_way::build()?
                 .into_iter()
                 .chain(planets::build()?)
-                .chain(earth::build(&workspace_root().join("assets/catalogs"))?)
+                .chain(earth::build()?)
                 .collect();
 
             write_output(

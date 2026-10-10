@@ -15,8 +15,8 @@ use std::{
 };
 
 use anyhow::{Context, Result};
-use rayon::prelude::*;
 use groundstation_assets::{TextureEncoding, encode_texture};
+use rayon::prelude::*;
 
 use self::style::{TILE_SIZE_PX, render_tile};
 

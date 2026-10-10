@@ -6,6 +6,7 @@ use std::f64::consts::FRAC_PI_2;
 use glam::{DMat3, DMat4, DQuat, DVec2, DVec3, DVec4};
 use gpui::{AnyElement, Context, FontWeight, SharedString, div, prelude::*, px};
 use groundstation_astro::{
+    SkyOrientation,
     satellites::{EARTH_RADIUS_KM, HorizonFrame, Satellite, is_sunlit},
     twilight::sun_direction_j2000,
 };
@@ -176,7 +177,7 @@ fn orbit_period_seconds(position_km: DVec3, velocity_km_per_second: DVec3) -> Op
 impl OrbitView {
     pub fn new() -> Self {
         Self {
-            is_active: false,
+            is_active: true,
             yaw_rad: 0.0,
             pitch_rad: 0.35,
             chase_heading_rad: 0.0,
@@ -261,12 +262,17 @@ impl OrbitView {
 }
 
 impl SkyView {
+    /// Turns the orbit view so the observer's location faces the camera.
+    pub(super) fn face_observer_in_orbit(&mut self) {
+        let orientation = SkyOrientation::new(self.display_epoch(), self.observer());
+        let observer_world = orientation.earth_fixed_from_teme().transpose()
+            * orientation.observer.earth_fixed_position_km();
+
+        self.orbit_view.face(observer_world.normalize());
+    }
+
     pub(super) fn toggle_orbit_view(&mut self, cx: &mut Context<Self>) {
         let is_active = !self.orbit_view.is_active;
-
-        if is_active && !self.ground_station.is_enabled {
-            self.toggle_ground_station(cx);
-        }
 
         if is_active {
             let observer_world = self.last_scene.as_ref().map(|scene| {
@@ -493,46 +499,42 @@ impl SkyView {
     }
 
     /// The Sky / Orbit switch shown in the header while ground station mode is on.
-    pub(super) fn view_switch(&self, theme: Theme, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if !self.ground_station.is_enabled {
-            return None;
-        }
-
+    pub(super) fn view_switch(&self, theme: Theme, cx: &mut Context<Self>) -> AnyElement {
         let is_orbit = self.orbit_view.is_active;
 
-        Some(
-            div()
-                .absolute()
-                .top(px(9.0))
-                .left(px(VIEW_SWITCH_LEFT_PX))
-                .child(
-                    div()
-                        .id("view-switch")
-                        .occlude()
-                        .flex()
-                        .gap(px(2.0))
-                        .p(px(2.0))
-                        .rounded(px(9.0))
-                        .bg(theme.panel())
-                        .child(
-                            chip(theme, "Sky", !is_orbit)
-                                .id("view-sky")
-                                .on_click(cx.listener(move |view, _, _, cx| {
-                                    if view.orbit_view.is_active {
-                                        view.toggle_orbit_view(cx);
-                                    }
-                                })),
-                        )
-                        .child(chip(theme, "Orbit", is_orbit).id("view-orbit").on_click(
-                            cx.listener(move |view, _, _, cx| {
+        div()
+            .absolute()
+            .top(px(9.0))
+            .left(px(VIEW_SWITCH_LEFT_PX))
+            .child(
+                div()
+                    .id("view-switch")
+                    .occlude()
+                    .flex()
+                    .gap(px(2.0))
+                    .p(px(2.0))
+                    .rounded(px(9.0))
+                    .bg(theme.panel())
+                    .child(
+                        chip(theme, "Sky", !is_orbit)
+                            .id("view-sky")
+                            .on_click(cx.listener(move |view, _, _, cx| {
+                                if view.orbit_view.is_active {
+                                    view.toggle_orbit_view(cx);
+                                }
+                            })),
+                    )
+                    .child(
+                        chip(theme, "Orbit", is_orbit)
+                            .id("view-orbit")
+                            .on_click(cx.listener(move |view, _, _, cx| {
                                 if !view.orbit_view.is_active {
                                     view.toggle_orbit_view(cx);
                                 }
-                            }),
-                        )),
-                )
-                .into_any_element(),
-        )
+                            })),
+                    ),
+            )
+            .into_any_element()
     }
 
     pub(super) fn orbit_mouse_down(&mut self, point: DVec2) {

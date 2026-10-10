@@ -6,11 +6,11 @@ use gpui::{
     AnyElement, Context, ElementId, FontWeight, Hsla, MouseButton, MouseDownEvent, ScrollDelta,
     ScrollWheelEvent, SharedString, div, prelude::*, px, svg,
 };
-use jiff::{Span, Timestamp, Zoned, tz::TimeZone};
 use groundstation_astro::{
     Epoch, Observer,
     twilight::{night_around, sun_altitude_rad},
 };
+use jiff::{Span, Timestamp, Zoned, tz::TimeZone};
 
 use super::SkyView;
 use crate::{

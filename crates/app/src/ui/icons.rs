@@ -13,7 +13,6 @@ pub enum Icon {
     Help,
     Settings,
     Atmosphere,
-    LightPollution,
     Play,
     Pause,
     Slower,
@@ -32,7 +31,6 @@ impl Icon {
             Self::Help => "icons/help.svg",
             Self::Settings => "icons/settings.svg",
             Self::Atmosphere => "icons/atmosphere.svg",
-            Self::LightPollution => "icons/light-pollution.svg",
             Self::Play => "icons/play.svg",
             Self::Pause => "icons/pause.svg",
             Self::Slower => "icons/slower.svg",
@@ -42,7 +40,7 @@ impl Icon {
     }
 }
 
-const ICON_FILES: [(&str, &[u8]); 14] = [
+const ICON_FILES: [(&str, &[u8]); 13] = [
     (
         "icons/layers.svg",
         include_bytes!("../../../../assets/icons/layers.svg"),
@@ -74,10 +72,6 @@ const ICON_FILES: [(&str, &[u8]); 14] = [
     (
         "icons/atmosphere.svg",
         include_bytes!("../../../../assets/icons/atmosphere.svg"),
-    ),
-    (
-        "icons/light-pollution.svg",
-        include_bytes!("../../../../assets/icons/light-pollution.svg"),
     ),
     (
         "icons/play.svg",

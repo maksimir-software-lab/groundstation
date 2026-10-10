@@ -3,7 +3,6 @@
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use serde::Deserialize;
 use groundstation_astro::{
     catalog::{
         DEEP_SKY_FLAG_MAGNITUDE_KNOWN, DeepSkyKind, DeepSkyRecord, NO_SPRITE, NameTable,
@@ -11,6 +10,7 @@ use groundstation_astro::{
     },
     frames::equatorial_from_right_ascension_declination,
 };
+use serde::Deserialize;
 
 use crate::{download, sprites, write_compressed};
 

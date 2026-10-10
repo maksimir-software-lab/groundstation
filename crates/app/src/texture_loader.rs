@@ -4,12 +4,12 @@
 use std::{ffi::c_void, fs, path::PathBuf};
 
 use anyhow::{Context, Result};
-use rayon::prelude::*;
 use groundstation_assets::{
     archive::Archive,
     transcode::{transcode_color_layers, transcode_two_channel_map},
 };
 use groundstation_render::TextureSlot;
+use rayon::prelude::*;
 
 const TEXTURE_ARCHIVE: &[u8] = include_bytes!("../../../assets/textures/textures.sgza");
 const SPRITE_ARCHIVE: &[u8] = include_bytes!("../../../assets/textures/sprites.sgza");
@@ -58,10 +58,13 @@ fn sources(slot: TextureSlot) -> Result<Vec<&'static [u8]>> {
 
 fn cache_path(slot: TextureSlot, hash: u64) -> Option<PathBuf> {
     dirs::cache_dir().map(|directory| {
-        directory.join("groundstation").join("textures").join(format!(
-            "{}-{hash:016x}.sgzt",
-            slot.label().replace(' ', "_")
-        ))
+        directory
+            .join("groundstation")
+            .join("textures")
+            .join(format!(
+                "{}-{hash:016x}.sgzt",
+                slot.label().replace(' ', "_")
+            ))
     })
 }
 

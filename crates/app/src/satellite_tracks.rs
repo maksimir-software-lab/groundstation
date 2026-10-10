@@ -3,11 +3,11 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use rayon::prelude::*;
 use groundstation_astro::{
     Epoch,
     satellites::{Satellite, SatelliteState, interpolate_state},
 };
+use rayon::prelude::*;
 
 const GRID_SPACING_SECONDS: f64 = 120.0;
 /// Grid samples kept around the current one: enough history to interpolate the

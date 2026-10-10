@@ -33,13 +33,6 @@ const COORDINATE_FORMAT_STEPS: [(CoordinateFormat, &str); 2] = [
     (CoordinateFormat::Sexagesimal, "h m s · ° ′ ″"),
     (CoordinateFormat::Decimal, "Decimal °"),
 ];
-const SATELLITE_GROUPS: [(&str, &str); 5] = [
-    ("visual", "Bright"),
-    ("stations", "Stations"),
-    ("science", "Science"),
-    ("weather", "Weather"),
-    ("starlink", "Starlink"),
-];
 const VALUE_TOLERANCE: f64 = 1e-6;
 /// Written into the bundle's resources by `cargo xtask bundle`.
 const ACKNOWLEDGEMENTS_FILE: &str = "Acknowledgements.txt";
@@ -288,49 +281,6 @@ impl SkyView {
         )
     }
 
-    fn satellite_section(&self, theme: Theme, cx: &mut Context<Self>) -> gpui::Div {
-        let groups = &self.settings.preferences.satellite_groups;
-        let group_chips = chips(SATELLITE_GROUPS.map(|(group, label)| {
-            chip(
-                theme,
-                label,
-                groups.iter().any(|selected| selected == group),
-            )
-            .id(ElementId::Name(SharedString::from(format!(
-                "satellites-{group}"
-            ))))
-            .on_click(cx.listener(move |view, _, _, cx| {
-                view.update_preferences(
-                    |preferences| {
-                        let is_selected = preferences
-                            .satellite_groups
-                            .iter()
-                            .any(|selected| selected == group);
-
-                        if is_selected {
-                            preferences
-                                .satellite_groups
-                                .retain(|selected| selected != group);
-                        } else {
-                            preferences.satellite_groups.push(group.to_owned());
-                        }
-                    },
-                    cx,
-                );
-                if !view.ground_station.is_enabled {
-                    Self::reload_satellites(view.settings.preferences.satellite_groups.clone(), cx);
-                }
-            }))
-            .into_any_element()
-        }));
-
-        section(
-            theme,
-            "Satellites",
-            [row(theme, "Groups from CelesTrak", group_chips).into_any_element()],
-        )
-    }
-
     fn about_section(theme: Theme, cx: &mut Context<Self>) -> gpui::Div {
         section(
             theme,
@@ -416,8 +366,6 @@ impl SkyView {
                 .child(self.performance_section(theme, cx))
                 .child(divider())
                 .child(self.format_section(theme, cx))
-                .child(divider())
-                .child(self.satellite_section(theme, cx))
                 .child(divider())
                 .child(section(
                     theme,

@@ -8,7 +8,6 @@ use gpui::{
     AnyElement, App, Bounds, Context, ElementId, FontWeight, Hsla, PathBuilder, Pixels,
     SharedString, Window, canvas, div, point, prelude::*, px,
 };
-use jiff::{Timestamp, tz::TimeZone};
 use groundstation_astro::{
     Epoch, SkyOrientation,
     frames::azimuth_altitude_rad,
@@ -18,10 +17,10 @@ use groundstation_astro::{
     },
     satellites::{HorizonFrame, Satellite},
 };
+use jiff::{Timestamp, tz::TimeZone};
 
 use super::SkyView;
 use crate::{
-    animation::Smoothed,
     coastlines::land_rings,
     satellite_categories::{Category, SatelliteHighlight},
     scene::{HIGHLIGHT_COLOR, Scene, SkyObject},
@@ -29,7 +28,6 @@ use crate::{
     ui::{Theme, chip, panel, section_title, switch},
 };
 
-const EMPHASIS_RATE_PER_SECOND: f64 = 6.0;
 const PANEL_WIDTH_PX: f32 = 320.0;
 const PANEL_PADDING_PX: f32 = 14.0;
 const CONTENT_WIDTH_PX: f32 = PANEL_WIDTH_PX - 2.0 * PANEL_PADDING_PX;
@@ -90,9 +88,7 @@ struct CachedPasses {
 }
 
 pub struct GroundStation {
-    pub is_enabled: bool,
     pub catalog_status: CatalogStatus,
-    emphasis: Smoothed,
     maybe_filter: Option<Category>,
     /// Show only the filtered group, hiding every other satellite.
     is_filter_exclusive: bool,
@@ -103,29 +99,12 @@ pub struct GroundStation {
 impl GroundStation {
     pub fn new() -> Self {
         Self {
-            is_enabled: false,
-            catalog_status: CatalogStatus::Ready,
-            emphasis: Smoothed::new(0.0, EMPHASIS_RATE_PER_SECOND),
+            catalog_status: CatalogStatus::Loading,
             maybe_filter: None,
             is_filter_exclusive: false,
             tab: DetailTab::Pass,
             maybe_passes: None,
         }
-    }
-
-    /// 0 in the normal sky view, 1 in ground station mode.
-    pub fn emphasis(&self) -> f64 {
-        self.emphasis.value()
-    }
-
-    pub fn step(&mut self, seconds: f64) -> bool {
-        self.emphasis.step(seconds)
-    }
-
-    fn set_enabled(&mut self, is_enabled: bool) {
-        self.is_enabled = is_enabled;
-        self.emphasis.set_target(f64::from(u8::from(is_enabled)));
-        self.maybe_passes = None;
     }
 }
 
@@ -415,45 +394,14 @@ impl SkyView {
     pub(super) fn satellite_highlight(&self) -> SatelliteHighlight<'_> {
         SatelliteHighlight {
             categories: &self.satellite_categories,
-            maybe_category: self
-                .ground_station
-                .maybe_filter
-                .filter(|_| self.ground_station.is_enabled),
+            maybe_category: self.ground_station.maybe_filter,
             is_exclusive: self.ground_station.is_filter_exclusive,
         }
     }
 
-    pub(super) fn toggle_ground_station(&mut self, cx: &mut Context<Self>) {
-        let is_enabled = !self.ground_station.is_enabled;
-
-        self.ground_station.set_enabled(is_enabled);
-        self.orbit_view.is_active = false;
-
-        if is_enabled {
-            for layer in [
-                crate::layers::Layer::Satellites,
-                crate::layers::Layer::SatelliteTrails,
-            ] {
-                if !self.layers.is_enabled(layer) {
-                    self.toggle_layer(layer, cx);
-                }
-            }
-
-            self.panels.layers.set_target(0.0);
-            self.ground_station.catalog_status = CatalogStatus::Loading;
-            Self::reload_satellites(vec!["active".to_owned()], cx);
-        } else {
-            Self::reload_satellites(self.settings.preferences.satellite_groups.clone(), cx);
-        }
-
-        cx.notify();
-    }
-
     /// Keeps the selected satellite's upcoming passes current.
     pub(super) fn update_ground_station(&mut self, scene: &Scene) {
-        let Some(SkyObject::Satellite(norad_id)) =
-            self.selection.filter(|_| self.ground_station.is_enabled)
-        else {
+        let Some(SkyObject::Satellite(norad_id)) = self.selection else {
             return;
         };
         let key = observer_key(&scene.orientation);
@@ -1087,13 +1035,7 @@ impl SkyView {
         scene: &Scene,
         theme: Theme,
         cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
-        let presence = self.ground_station.emphasis();
-
-        if presence <= 1e-3 || !self.ground_station.is_enabled && presence < 0.5 {
-            return None;
-        }
-
+    ) -> AnyElement {
         let maybe_selected = match self.selection {
             Some(SkyObject::Satellite(norad_id)) => self
                 .satellites
@@ -1106,18 +1048,16 @@ impl SkyView {
             None => self.overhead_list(scene, theme, cx),
         };
 
-        Some(
-            panel(theme, presence)
-                .id("ground-station-panel")
-                .occlude()
-                .absolute()
-                .right(px(PANEL_INSET_PX))
-                .top(px(PANEL_TOP_PX))
-                .w(px(PANEL_WIDTH_PX))
-                .p(px(PANEL_PADDING_PX))
-                .child(content)
-                .into_any_element(),
-        )
+        panel(theme, 1.0)
+            .id("ground-station-panel")
+            .occlude()
+            .absolute()
+            .right(px(PANEL_INSET_PX))
+            .top(px(PANEL_TOP_PX))
+            .w(px(PANEL_WIDTH_PX))
+            .p(px(PANEL_PADDING_PX))
+            .child(content)
+            .into_any_element()
     }
 }
 

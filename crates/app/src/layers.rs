@@ -18,7 +18,6 @@ pub enum Layer {
     SatelliteTrails,
     MilkyWay,
     Atmosphere,
-    LightPollution,
     Ground,
     Landscape,
     Grid,
@@ -26,7 +25,7 @@ pub enum Layer {
     Labels,
 }
 
-pub const LAYER_COUNT: usize = 14;
+pub const LAYER_COUNT: usize = 13;
 /// Layers introduced together with `LayerSelection::known`; selections saved before it
 /// knew every other layer.
 const LAYERS_ADDED_WITH_TRACKING: [Layer; 1] = [Layer::Landscape];
@@ -48,7 +47,6 @@ impl Layer {
         Self::SatelliteTrails,
         Self::MilkyWay,
         Self::Atmosphere,
-        Self::LightPollution,
         Self::Ground,
         Self::Landscape,
         Self::Grid,
@@ -66,7 +64,6 @@ impl Layer {
             Self::SatelliteTrails => "Satellite trails",
             Self::MilkyWay => "Milky Way",
             Self::Atmosphere => "Atmosphere",
-            Self::LightPollution => "Light pollution",
             Self::Ground => "Ground",
             Self::Landscape => "Landscape",
             Self::Grid => "Ground grid",
@@ -84,7 +81,6 @@ impl Layer {
             Self::Satellites => Some("5"),
             Self::MilkyWay => Some("6"),
             Self::Atmosphere => Some("7"),
-            Self::LightPollution => Some("8"),
             Self::Ground => Some("9"),
             Self::Grid => Some("0"),
             Self::SatelliteTrails | Self::Landscape | Self::Refraction | Self::Labels => None,
@@ -100,22 +96,20 @@ impl Layer {
             | Self::Satellites
             | Self::SatelliteTrails
             | Self::MilkyWay => LayerSection::Sky,
-            Self::Atmosphere
-            | Self::LightPollution
-            | Self::Ground
-            | Self::Landscape
-            | Self::Grid => LayerSection::Environment,
+            Self::Atmosphere | Self::Ground | Self::Landscape | Self::Grid => {
+                LayerSection::Environment
+            }
             Self::Refraction | Self::Labels => LayerSection::Display,
         }
     }
 
     /// Layers switched from the toolbar instead of the layers panel.
     pub fn is_in_toolbar(self) -> bool {
-        matches!(self, Self::Atmosphere | Self::LightPollution)
+        matches!(self, Self::Atmosphere)
     }
 
     fn is_enabled_by_default(self) -> bool {
-        !matches!(self, Self::LightPollution | Self::Grid)
+        !matches!(self, Self::Grid)
     }
 
     fn index(self) -> usize {
@@ -279,10 +273,9 @@ mod tests {
     }
 
     #[test]
-    fn light_pollution_and_grid_start_disabled() {
+    fn grid_starts_disabled() {
         let selection = LayerSelection::default();
 
-        assert!(!selection.is_enabled(Layer::LightPollution));
         assert!(!selection.is_enabled(Layer::Grid));
         assert!(selection.is_enabled(Layer::MilkyWay));
     }

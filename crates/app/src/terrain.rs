@@ -12,8 +12,8 @@ use std::{
 };
 
 use anyhow::{Context, Result};
-use rayon::prelude::*;
 use groundstation_assets::{TextureEncoding, encode_texture};
+use rayon::prelude::*;
 
 const TILE_URL: &str = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);

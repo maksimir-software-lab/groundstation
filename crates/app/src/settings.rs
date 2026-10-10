@@ -63,7 +63,6 @@ pub struct Preferences {
     pub frame_rate_limit: FrameRateLimit,
     pub time_format: TimeFormat,
     pub coordinate_format: CoordinateFormat,
-    pub satellite_groups: Vec<String>,
 }
 
 impl Default for Preferences {
@@ -77,7 +76,6 @@ impl Default for Preferences {
             frame_rate_limit: FrameRateLimit::Display,
             time_format: TimeFormat::TwentyFourHour,
             coordinate_format: CoordinateFormat::Sexagesimal,
-            satellite_groups: vec!["visual".to_owned(), "stations".to_owned()],
         }
     }
 }
@@ -95,7 +93,11 @@ pub struct Settings {
 }
 
 fn settings_path() -> Option<PathBuf> {
-    Some(dirs::config_dir()?.join("groundstation").join(SETTINGS_FILE))
+    Some(
+        dirs::config_dir()?
+            .join("groundstation")
+            .join(SETTINGS_FILE),
+    )
 }
 
 impl Settings {

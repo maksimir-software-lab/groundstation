@@ -16,7 +16,6 @@ use crate::{
 
 const FADE_RATE_PER_SECOND: f64 = 5.0;
 const MIN_REQUEST_INTERVAL: Duration = Duration::from_millis(350);
-const LIGHT_POLLUTION_OVERLAY_OPACITY: f32 = 1.0;
 const ATTRIBUTION: &str = "© OpenStreetMap contributors · OpenMapTiles · OpenFreeMap";
 
 pub struct StreetMap {
@@ -107,7 +106,6 @@ impl SkyView {
                 .maybe_shown
                 .map_or([0.0; 4], |range| range.mercator_rect()),
             map_opacity: self.street_map.opacity.value() as f32,
-            light_pollution_opacity: LIGHT_POLLUTION_OVERLAY_OPACITY,
         }
     }
 

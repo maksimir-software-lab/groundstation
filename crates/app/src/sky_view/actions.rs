@@ -27,7 +27,6 @@ actions!(
         ToggleTimePanel,
         ToggleLayersPanel,
         ToggleSettings,
-        ToggleGroundStation,
         ToggleOrbitView,
         ToggleLocationPicker,
         ToggleNightVision,
@@ -38,7 +37,6 @@ actions!(
         ToggleSatellites,
         ToggleMilkyWay,
         ToggleAtmosphere,
-        ToggleLightPollution,
         ToggleGround,
         ToggleGrid,
         Quit,
@@ -77,7 +75,6 @@ pub fn key_bindings() -> Vec<KeyBinding> {
         KeyBinding::new("l", ToggleLayersPanel, browse),
         KeyBinding::new("cmd-,", ToggleSettings, Some("SkyView")),
         KeyBinding::new("w", ToggleLocationPicker, browse),
-        KeyBinding::new("g", ToggleGroundStation, browse),
         KeyBinding::new("o", ToggleOrbitView, browse),
         KeyBinding::new("v", ToggleNightVision, browse),
         KeyBinding::new("1", ToggleStars, browse),
@@ -87,7 +84,6 @@ pub fn key_bindings() -> Vec<KeyBinding> {
         KeyBinding::new("5", ToggleSatellites, browse),
         KeyBinding::new("6", ToggleMilkyWay, browse),
         KeyBinding::new("7", ToggleAtmosphere, browse),
-        KeyBinding::new("8", ToggleLightPollution, browse),
         KeyBinding::new("9", ToggleGround, browse),
         KeyBinding::new("0", ToggleGrid, browse),
         KeyBinding::new("cmd-q", Quit, None),
@@ -170,9 +166,6 @@ pub fn register_actions(element: Div, cx: &mut Context<SkyView>) -> Div {
         .on_action(cx.listener(|view, _: &ToggleTimePanel, _, cx| view.toggle_time_panel(cx)))
         .on_action(cx.listener(|view, _: &ToggleLayersPanel, _, cx| view.toggle_layers_panel(cx)))
         .on_action(cx.listener(|view, _: &ToggleSettings, _, cx| view.toggle_settings_panel(cx)))
-        .on_action(
-            cx.listener(|view, _: &ToggleGroundStation, _, cx| view.toggle_ground_station(cx)),
-        )
         .on_action(cx.listener(|view, _: &ToggleOrbitView, _, cx| view.toggle_orbit_view(cx)))
         .on_action(
             cx.listener(|view, _: &ToggleLocationPicker, _, cx| view.toggle_location_picker(cx)),
@@ -185,7 +178,6 @@ pub fn register_actions(element: Div, cx: &mut Context<SkyView>) -> Div {
     let element = on_layer::<ToggleSatellites>(element, Layer::Satellites, cx);
     let element = on_layer::<ToggleMilkyWay>(element, Layer::MilkyWay, cx);
     let element = on_layer::<ToggleAtmosphere>(element, Layer::Atmosphere, cx);
-    let element = on_layer::<ToggleLightPollution>(element, Layer::LightPollution, cx);
     let element = on_layer::<ToggleGround>(element, Layer::Ground, cx);
 
     on_layer::<ToggleGrid>(element, Layer::Grid, cx)

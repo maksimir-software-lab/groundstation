@@ -21,7 +21,6 @@ use crate::{
     camera::{Camera, Projection, Viewport},
     catalogs::Catalogs,
     layers::{Layer, LayerVisibility},
-    light_pollution::{DOME_SECTOR_COUNT, SkyQuality},
     satellite_categories::SatelliteHighlight,
     satellite_tracks::SatelliteTracks,
     settings::Preferences,
@@ -34,6 +33,8 @@ const BLOOM_STRENGTH: f32 = 0.045;
 const REFERENCE_FIELD_OF_VIEW_DEG: f64 = 90.0;
 const MAGNITUDES_PER_ZOOM_DECADE: f64 = 3.4;
 const MIN_LIMITING_MAGNITUDE: f64 = 3.5;
+/// The faintest stars a dark, unpolluted sky shows to the naked eye.
+const NATURAL_NAKED_EYE_LIMIT_MAGNITUDE: f64 = 6.6;
 const MAX_LIMITING_MAGNITUDE: f64 = 12.5;
 const TWILIGHT_MAGNITUDE_PENALTY: f64 = 3.5;
 const DAYLIGHT_MAGNITUDE_PENALTY: f64 = 5.0;
@@ -119,10 +120,7 @@ pub struct SceneInput<'a> {
     pub camera: Camera,
     pub viewport: Viewport,
     pub visibility: LayerVisibility,
-    pub sky_quality: &'a SkyQuality,
     pub night_vision: f64,
-    /// 0 normally, 1 in ground station mode, where the natural sky recedes behind satellites.
-    pub ground_station_emphasis: f64,
     pub catalogs: &'a Catalogs,
     pub satellites: &'a [Satellite],
     /// Satellite states for this frame; `None` while satellites are hidden.
@@ -215,7 +213,10 @@ fn view_cone(
     (orientation.j2000_from_horizontal_vector(center), radius_rad)
 }
 
-pub fn star_direction(star: &groundstation_astro::catalog::StarRecord, years_since_j2000: f64) -> DVec3 {
+pub fn star_direction(
+    star: &groundstation_astro::catalog::StarRecord,
+    years_since_j2000: f64,
+) -> DVec3 {
     DVec3::from_array(star.direction_at(years_since_j2000))
 }
 
@@ -258,29 +259,22 @@ impl Scene {
         let sun_horizontal = orientation.horizontal_from_j2000_vector(sun_direction_j2000);
         let sun_altitude_deg = sun_horizontal.z.clamp(-1.0, 1.0).asin().to_degrees();
         let atmosphere_opacity = visibility.opacity(Layer::Atmosphere);
-        let light_pollution_opacity =
-            visibility.opacity(Layer::LightPollution) * atmosphere_opacity;
         let Illumination {
             daylight,
             twilight,
             sky_penalty_magnitudes,
         } = illumination(sun_altitude_deg, atmosphere_opacity);
-        let natural_limit = SkyQuality::pristine().naked_eye_limiting_magnitude();
-        let polluted_limit = input.sky_quality.naked_eye_limiting_magnitude();
-        let naked_eye_limit =
-            natural_limit + (polluted_limit - natural_limit) * light_pollution_opacity;
+        let naked_eye_limit = NATURAL_NAKED_EYE_LIMIT_MAGNITUDE;
         let zoom_gain_magnitudes = MAGNITUDES_PER_ZOOM_DECADE
             * (REFERENCE_FIELD_OF_VIEW_DEG / input.camera.field_of_view_rad.to_degrees()).log10();
         let limiting_magnitude = (naked_eye_limit + zoom_gain_magnitudes)
             .clamp(MIN_LIMITING_MAGNITUDE, MAX_LIMITING_MAGNITUDE)
             - sky_penalty_magnitudes;
         let deep_sky_limiting_magnitude = limiting_magnitude + DEEP_SKY_MAGNITUDE_ALLOWANCE;
-        // Twilight and daylight fade the whole band; light pollution fades it per direction
-        // in the sky shader, following the glow and its domes.
         let naked_eye_darkness = smoothstep(
             MILKY_WAY_FADE_START_MAGNITUDE,
             MILKY_WAY_FADE_END_MAGNITUDE,
-            natural_limit - sky_penalty_magnitudes,
+            naked_eye_limit - sky_penalty_magnitudes,
         );
         let star_magnitude_limit = limiting_magnitude as f32 + CATALOG_DRAW_MARGIN_MAGNITUDES;
         let star_zones = &input.catalogs.star_zones;
@@ -478,10 +472,6 @@ impl Scene {
         let [scene_width_px, scene_height_px] =
             scene_size(output_size_px, preferences.render_scale as f32);
         let scene_pixel_scale = f64::from(scene_height_px) / input.viewport.height_px.max(1.0);
-        let dome_ratios = input
-            .sky_quality
-            .dome_ratios
-            .map(|ratio| (ratio * light_pollution_opacity) as f32);
         let uniforms = SkyUniforms {
             horizontal_from_j2000: padded_columns(orientation.horizontal_from_j2000),
             camera_from_horizontal: padded_columns(projection.camera_from_horizontal()),
@@ -491,7 +481,7 @@ impl Scene {
                 sun_horizontal.z as f32,
                 0.0,
             ],
-            light_domes: dome_vectors(dome_ratios),
+            light_domes: [[0.0; 4]; 4],
             viewport_size_px: [scene_width_px as f32, scene_height_px as f32],
             projection_scale_px: (projection.scale_px() * scene_pixel_scale) as f32,
             pixel_scale: scene_pixel_scale as f32,
@@ -514,22 +504,18 @@ impl Scene {
                 .with(SkyFlags::TERRAIN, input.maybe_skyline.is_some())
                 .bits(),
             point_energy: POINT_ENERGY * preferences.star_brightness as f32,
-            star_opacity: (visibility.opacity(Layer::Stars)
-                * (1.0 - GROUND_STATION_STAR_DIMMING * input.ground_station_emphasis))
+            star_opacity: (visibility.opacity(Layer::Stars) * (1.0 - GROUND_STATION_STAR_DIMMING))
                 as f32,
-            galaxy_opacity: (visibility.opacity(Layer::Galaxies)
-                * (1.0 - input.ground_station_emphasis)) as f32,
-            nebula_opacity: (visibility.opacity(Layer::Nebulae)
-                * (1.0 - input.ground_station_emphasis)) as f32,
+            galaxy_opacity: 0.0,
+            nebula_opacity: 0.0,
             milky_way_intensity: (MILKY_WAY_INTENSITY
                 * preferences.milky_way_brightness
                 * naked_eye_darkness
                 * visibility.opacity(Layer::MilkyWay)
-                * (1.0 - GROUND_STATION_MILKY_WAY_DIMMING * input.ground_station_emphasis))
-                as f32,
+                * (1.0 - GROUND_STATION_MILKY_WAY_DIMMING)) as f32,
             grid_opacity: visibility.opacity(Layer::Grid) as f32,
             night_vision: input.night_vision as f32,
-            light_pollution: (input.sky_quality.artificial_ratio * light_pollution_opacity) as f32,
+            light_pollution: 0.0,
             bloom_strength: BLOOM_STRENGTH * preferences.bloom_strength as f32,
             output_size_px: output_size_px.map(|extent| extent as f32),
             render_scale: preferences.render_scale as f32,
@@ -1013,12 +999,6 @@ fn screen_heading(projection: &Projection, from_j2000: DVec3, to_j2000: DVec3) -
     (delta.length_squared() > 0.0).then(|| (-delta.y).atan2(delta.x))
 }
 
-fn dome_vectors(ratios: [f32; DOME_SECTOR_COUNT]) -> [[f32; 4]; 4] {
-    std::array::from_fn(|group| {
-        std::array::from_fn(|lane| ratios.get(group * 4 + lane).copied().unwrap_or_default())
-    })
-}
-
 fn padded_columns(matrix: DMat3) -> [[f32; 4]; 3] {
     matrix
         .to_cols_array_2d()
@@ -1043,14 +1023,5 @@ mod tests {
         assert_eq!(night.sky_penalty_magnitudes, 0.0);
         assert!(noon.sky_penalty_magnitudes > 8.0);
         assert_eq!(illumination(40.0, 0.0).daylight, 0.0);
-    }
-
-    #[test]
-    fn dome_sectors_pack_into_vectors() {
-        let ratios: [f32; DOME_SECTOR_COUNT] = std::array::from_fn(|index| index as f32);
-        let [_, second, _, last] = dome_vectors(ratios);
-
-        assert_eq!(second, [4.0, 5.0, 6.0, 7.0]);
-        assert_eq!(last, [12.0, 13.0, 14.0, 15.0]);
     }
 }

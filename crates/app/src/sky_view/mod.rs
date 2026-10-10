@@ -46,7 +46,6 @@ use crate::{
     clock::SimulationClock,
     globe::{GeoPoint, Globe},
     layers::{Layer, LayerFades, LayerSelection},
-    light_pollution::{SkyQuality, sky_quality},
     location::format_coordinates,
     native_view::NativeSkyView,
     places::PlaceIndex,
@@ -188,7 +187,6 @@ pub struct SkyView {
     observer_latitude: Smoothed,
     observer_longitude: Smoothed,
     elevation_m: f64,
-    sky_quality: SkyQuality,
     clock: SimulationClock,
     time_offset: Option<DecayingOffset>,
     camera: Camera,
@@ -302,7 +300,6 @@ impl SkyView {
                 LOCATION_RATE_PER_SECOND,
             ),
             elevation_m: options.observer.elevation_m,
-            sky_quality: sky_quality(&options.observer),
             clock: options
                 .maybe_start_epoch
                 .map_or_else(SimulationClock::real_time, SimulationClock::starting_at),
@@ -361,6 +358,8 @@ impl SkyView {
 
         view.resolve_pending_target(cx);
         view.load_textures(&texture_loader::SKY_SLOTS, cx);
+        view.ensure_earth_texture(cx);
+        view.face_observer_in_orbit();
 
         view
     }
@@ -402,26 +401,6 @@ impl SkyView {
         }
     }
 
-    pub(super) fn reload_satellites(groups: Vec<String>, cx: &mut Context<Self>) {
-        let loading =
-            cx.background_spawn(async move { crate::satellite_feed::load(&groups, false) });
-
-        cx.spawn(async move |this, cx| {
-            let satellites = loading.await;
-
-            this.update(cx, |view, cx| {
-                if satellites.is_empty() && !view.satellites.is_empty() {
-                    view.ground_station.catalog_status = ground_station::CatalogStatus::Unavailable;
-                    cx.notify();
-                } else {
-                    view.set_satellites(satellites, cx);
-                }
-            })
-            .ok();
-        })
-        .detach();
-    }
-
     pub fn set_satellites(&mut self, satellites: Vec<Satellite>, cx: &mut Context<Self>) {
         log::info!("loaded {} satellites", satellites.len());
         self.satellites = Arc::new(satellites);
@@ -431,7 +410,11 @@ impl SkyView {
             .iter()
             .map(|satellite| Category::of(&satellite.name))
             .collect();
-        self.ground_station.catalog_status = ground_station::CatalogStatus::Ready;
+        self.ground_station.catalog_status = if self.satellites.is_empty() {
+            ground_station::CatalogStatus::Unavailable
+        } else {
+            ground_station::CatalogStatus::Ready
+        };
         self.resolve_pending_target(cx);
         cx.notify();
     }
@@ -444,14 +427,6 @@ impl SkyView {
         Observer {
             latitude_rad: self.observer_latitude.value(),
             longitude_rad: self.observer_longitude.value(),
-            elevation_m: self.elevation_m,
-        }
-    }
-
-    fn target_observer(&self) -> Observer {
-        Observer {
-            latitude_rad: self.observer_latitude.target(),
-            longitude_rad: self.observer_longitude.target(),
             elevation_m: self.elevation_m,
         }
     }
@@ -538,7 +513,6 @@ impl SkyView {
         self.observer_latitude.set_target(point.latitude_rad);
         self.observer_longitude.set_target(nearest_longitude);
         self.location_name.clone_from(&name);
-        self.sky_quality = sky_quality(&self.target_observer());
         self.settings.location = Some(SavedLocation {
             latitude_deg: point.latitude_rad.to_degrees(),
             longitude_deg: point.longitude_rad.to_degrees(),
@@ -623,9 +597,8 @@ impl SkyView {
             | self.observer_longitude.step(frame_seconds);
         let is_time_moving = self.time_offset.is_some_and(|offset| !offset.is_done());
         let is_shuttle_moving = self.step_time_controls(frame_seconds);
-        let is_ground_station_moving = self.ground_station.step(frame_seconds)
-            | self.orbit_view.step(frame_seconds)
-            | self.street_map.step(frame_seconds);
+        let is_ground_station_moving =
+            self.orbit_view.step(frame_seconds) | self.street_map.step(frame_seconds);
 
         if !is_time_moving {
             self.time_offset = None;
@@ -807,9 +780,7 @@ impl SkyView {
                 camera: self.camera,
                 viewport: self.viewport,
                 visibility,
-                sky_quality: &self.sky_quality,
                 night_vision: self.night_vision.value(),
-                ground_station_emphasis: self.ground_station.emphasis(),
                 catalogs: &self.catalogs,
                 satellites: &self.satellites,
                 satellite_tracks: is_satellite_layer_visible.then_some(&self.satellite_tracks),
@@ -840,7 +811,6 @@ impl SkyView {
             && !self.is_following
             && !self.globe.is_visible()
             && !self.orbit_view.is_active
-            && !self.ground_station.is_enabled
             && !self.onboarding.is_active()
             && !matches!(self.selection, Some(SkyObject::Satellite(_)))
     }
@@ -1475,10 +1445,10 @@ impl Render for SkyView {
                 .children(self.labels(&scene, theme))
                 .children(self.selection_reticle(&scene, theme))
                 .children(self.hover_tooltip(&scene, theme))
-                .children(self.info_panel(&scene, theme).filter(|_| {
-                    !(self.ground_station.is_enabled
-                        && matches!(self.selection, Some(SkyObject::Satellite(_))))
-                }))
+                .children(
+                    self.info_panel(&scene, theme)
+                        .filter(|_| !matches!(self.selection, Some(SkyObject::Satellite(_)))),
+                )
         });
         let element = actions::register_actions(div(), cx).size_full().child(
             root.child(self.sky_canvas(&scene, maybe_orbit))
@@ -1488,13 +1458,14 @@ impl Render for SkyView {
                 .child(Self::header(theme, cx))
                 .children(self.compass(theme).filter(|_| is_chrome_visible))
                 .children(is_chrome_visible.then(|| self.toolbar(theme, cx)))
-                .children(self.view_switch(theme, cx))
+                .child(self.view_switch(theme, cx))
                 .children(self.time_panel(theme, cx))
                 .children(self.layers_panel(theme, cx))
                 .children(self.settings_panel(theme, cx))
-                .children(self.ground_station_panel(&scene, theme, cx).filter(|_| {
-                    self.panels.layers.target() < 0.5 && self.panels.settings.target() < 0.5
-                }))
+                .children(
+                    (self.panels.layers.target() < 0.5 && self.panels.settings.target() < 0.5)
+                        .then(|| self.ground_station_panel(&scene, theme, cx)),
+                )
                 .children(globe_overlay)
                 .children(self.map_attribution(theme))
                 .children(self.search_panel(theme))

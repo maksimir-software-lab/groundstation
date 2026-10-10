@@ -5,13 +5,13 @@ use std::{fmt::Write, fs, path::Path};
 
 use anyhow::{Context, Result};
 use glam::DVec3;
-use image::{Rgba32FImage, RgbaImage, imageops::FilterType};
-use rayon::prelude::*;
-use serde::Deserialize;
 use groundstation_astro::{
     catalog::{DeepSkyKind, DeepSkyRecord, SpriteRecord, encode_records},
     frames::equatorial_from_right_ascension_declination,
 };
+use image::{Rgba32FImage, RgbaImage, imageops::FilterType};
+use rayon::prelude::*;
+use serde::Deserialize;
 
 use groundstation_assets::{
     archive::encode_archive,

@@ -9,7 +9,6 @@ mod describe;
 mod globe;
 mod image_credits;
 mod layers;
-mod light_pollution;
 mod location;
 mod map_tiles;
 mod native_view;
@@ -51,6 +50,7 @@ const DEFAULT_WINDOW_HEIGHT_PX: f32 = 820.0;
 /// Small enough for half a laptop screen, large enough for onboarding and the compass.
 const MIN_WINDOW_WIDTH_PX: f32 = 720.0;
 const MIN_WINDOW_HEIGHT_PX: f32 = 520.0;
+const DEFAULT_SATELLITE_GROUP: &str = "active";
 const TRAFFIC_LIGHT_INSET_PX: f32 = 14.0;
 
 #[derive(Parser)]
@@ -68,8 +68,8 @@ struct Arguments {
     /// Vertical field of view at startup, in degrees.
     #[arg(long, default_value_t = 75.0)]
     field_of_view: f64,
-    /// `CelesTrak` groups to show, for example `visual`, `stations`, `starlink`, `active`.
-    /// `CelesTrak` groups to load; defaults to the groups chosen in settings.
+    /// `CelesTrak` groups to track, for example `stations` or `starlink`; every active
+    /// satellite by default.
     #[arg(long, value_delimiter = ',')]
     satellite_groups: Option<Vec<String>>,
     /// Start at this moment instead of now, e.g. `2026-12-24T22:00:00+01:00`.
@@ -127,7 +127,7 @@ fn main() -> Result<()> {
             let satellite_groups = arguments
                 .satellite_groups
                 .clone()
-                .unwrap_or_else(|| settings.preferences.satellite_groups.clone());
+                .unwrap_or_else(|| vec![DEFAULT_SATELLITE_GROUP.to_owned()]);
             let is_offline = arguments.offline;
 
             network::set_offline(is_offline);

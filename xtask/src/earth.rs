@@ -1,20 +1,14 @@
-//! Earth data for the location picker and the light pollution model:
-//! a coastline distance field from Natural Earth (public domain) and night
-//! lights from NASA's Black Marble 2016 (public domain).
-
-use std::path::Path;
+//! Earth data for the globes: a coastline distance field from Natural Earth
+//! (public domain) and night lights from NASA's Black Marble 2016 (public domain).
 
 use anyhow::{Context, Result};
 use image::{GrayAlphaImage, GrayImage, Luma, LumaA, imageops::FilterType};
 use rayon::prelude::*;
 use serde_json::Value;
 
-use groundstation_assets::banded::encode_banded;
-
 use crate::{
     download,
     jxl::{LOSSLESS, encode_gray_alpha},
-    write_output,
 };
 
 const LAND_URL: &str = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_land.geojson";
@@ -23,16 +17,9 @@ const MASK_WIDTH: u32 = 8_192;
 const MASK_HEIGHT: u32 = 4_096;
 const GLOBE_WIDTH: u32 = 4_096;
 const GLOBE_HEIGHT: u32 = 2_048;
-/// 0.05° cells, matching `LIGHT_GRID_*` in the app's light pollution model.
-const LIGHT_GRID_WIDTH: u32 = 7_200;
-const LIGHT_GRID_HEIGHT: u32 = 3_600;
 const DISTANCE_FIELD_RANGE_PX: f32 = 8.0;
-/// Bands of 10° of latitude; a 300 km radius never needs more than three.
-const LIGHT_GRID_ROWS_PER_BAND: u32 = 200;
-const LIGHT_GRID_ZSTD_LEVEL: i32 = 19;
-
-/// Writes the banded light pollution grid and returns the globe's archive entry.
-pub fn build(output_directory: &Path) -> Result<Vec<(String, Vec<u8>)>> {
+/// The globe's archive entry: coastlines and night lights.
+pub fn build() -> Result<Vec<(String, Vec<u8>)>> {
     let land = rasterize_land(&download(LAND_URL)?)?;
     let distance_field = signed_distance_field(&land, MASK_WIDTH, MASK_HEIGHT);
     let coastline = image::imageops::resize(
@@ -50,33 +37,12 @@ pub fn build(output_directory: &Path) -> Result<Vec<(String, Vec<u8>)>> {
         GLOBE_HEIGHT,
         FilterType::Triangle,
     );
-    let light_grid = image::imageops::resize(
-        &night_lights,
-        LIGHT_GRID_WIDTH,
-        LIGHT_GRID_HEIGHT,
-        FilterType::Triangle,
-    );
     let globe = GrayAlphaImage::from_fn(GLOBE_WIDTH, GLOBE_HEIGHT, |x, y| {
         LumaA([
             coastline.get_pixel(x, y).0[0],
             globe_lights.get_pixel(x, y).0[0],
         ])
     });
-    let compressed_bands = light_grid
-        .as_raw()
-        .chunks((LIGHT_GRID_WIDTH * LIGHT_GRID_ROWS_PER_BAND) as usize)
-        .map(|band| Ok(zstd::bulk::compress(band, LIGHT_GRID_ZSTD_LEVEL)?))
-        .collect::<Result<Vec<_>>>()?;
-
-    write_output(
-        &output_directory.join("night_lights.sgzb"),
-        &encode_banded(
-            LIGHT_GRID_WIDTH,
-            LIGHT_GRID_HEIGHT,
-            LIGHT_GRID_ROWS_PER_BAND,
-            &compressed_bands,
-        ),
-    )?;
 
     Ok(vec![(
         "earth".to_owned(),
