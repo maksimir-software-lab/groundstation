@@ -1,40 +1,39 @@
 {
   "fill" : {
     "linear-gradient" : [
-      "display-p3:0.02000,0.03500,0.11000,1.00000",
-      "display-p3:0.36000,0.20000,0.38000,1.00000"
+      "display-p3:0.01500,0.02500,0.08000,1.00000",
+      "display-p3:0.06000,0.11000,0.24000,1.00000"
     ],
     "orientation" : {
       "start" : { "x" : 0.5, "y" : 0 },
-      "stop" : { "x" : 0.5, "y" : 0.72 }
+      "stop" : { "x" : 0.5, "y" : 0.8 }
     }
   },
   "groups" : [
     {
-      "name" : "Foreground ridge",
+      "name" : "Satellite",
       "layers" : [
-        { "image-name" : "ridge-front.svg", "name" : "ridge-front" }
+        { "image-name" : "satellite.svg", "name" : "satellite" }
       ],
       "shadow" : { "kind" : "neutral", "opacity" : 0.5 },
       "translucency" : { "enabled" : false, "value" : 0 }
     },
     {
-      "name" : "Back ridge",
+      "name" : "Orbit",
       "layers" : [
-        { "image-name" : "ridge-back.svg", "name" : "ridge-back" }
-      ],
-      "shadow" : { "kind" : "neutral", "opacity" : 0.4 },
-      "translucency" : { "enabled" : true, "value" : 0.3 }
-    },
-    {
-      "name" : "Sky",
-      "layers" : [
-        { "image-name" : "star.svg", "name" : "star" },
-        { "image-name" : "trail.svg", "name" : "trail" },
-        { "image-name" : "stars.svg", "name" : "stars" }
+        { "image-name" : "orbit.svg", "name" : "orbit" }
       ],
       "shadow" : { "kind" : "none", "opacity" : 0 },
       "translucency" : { "enabled" : false, "value" : 0 }
+    },
+    {
+      "name" : "Earth",
+      "layers" : [
+        { "image-name" : "atmosphere.svg", "name" : "atmosphere" },
+        { "image-name" : "earth.svg", "name" : "earth" }
+      ],
+      "shadow" : { "kind" : "neutral", "opacity" : 0.4 },
+      "translucency" : { "enabled" : true, "value" : 0.25 }
     }
   ],
   "supported-platforms" : {
