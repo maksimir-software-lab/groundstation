@@ -9,27 +9,27 @@ import { DOWNLOAD_URL, MINIMUM_MACOS_VERSION } from "./config";
 
 const SCREENSHOT_WIDTH_PX = 1_280;
 const SCREENSHOT_HEIGHT_PX = 820;
-const ORBIT_WIDTH_PX = 1_040;
-const ORBIT_HEIGHT_PX = 800;
+const GEOSTATIONARY_WIDTH_PX = 740;
+const GEOSTATIONARY_HEIGHT_PX = 560;
 
 const GESTURES = [
-  { word: "Drag", caption: "to look around" },
-  { word: "Scroll", caption: "to zoom in" },
-  { word: "Click", caption: "to identify" },
+  { word: "Drag", caption: "to turn the Earth" },
+  { word: "Scroll", caption: "to fly closer" },
+  { word: "Click", caption: "to pick a satellite" },
 ] as const;
 
 const DETAILS = [
   {
-    title: "Native and fast",
-    text: "Drawn with Metal at your display's refresh rate, then gets out of the way.",
+    title: "Every active satellite",
+    text: "The full CelesTrak catalog, propagated with SGP4 and refreshed as it changes.",
+  },
+  {
+    title: "Passes you can see",
+    text: "Predicted passes over you, with the ones lit by the Sun against a dark sky marked.",
   },
   {
     title: "Your horizon",
-    text: "Real elevation data raises the hills and mountains around you.",
-  },
-  {
-    title: "Honest skies",
-    text: "Light pollution washes out the Milky Way just where your city glows.",
+    text: "Real elevation data raises the mountains that hide low passes.",
   },
 ] as const;
 
@@ -60,15 +60,15 @@ const Hero = () => (
     <Ridges />
     <div class="hero-content">
       <p class="eyebrow word" style={{ "--delay": "0s" }}>
-        A planetarium for macOS
+        A satellite tracker for macOS
       </p>
-      <Headline level="h1" lines={["The night sky,", "live."]} delayInSeconds={0.15} />
+      <Headline level="h1" lines={["Everything in orbit,", "live."]} delayInSeconds={0.15} />
       <p class="subtitle word" style={{ "--delay": "0.7s" }}>
-        Every star, planet and satellite above you, right now.
+        Every active satellite around Earth, tracked from where you stand.
       </p>
       <div class="actions word" style={{ "--delay": "0.85s" }}>
         <DownloadButton label="Download for Mac" />
-        <a class="button button-quiet" href="#sky">
+        <a class="button button-quiet" href="#orbit">
           See it
         </a>
       </div>
@@ -157,8 +157,8 @@ const Footer = () => (
   <footer class="footer">
     <span>© 2026 Nico Möhn</span>
     <span class="footer-credits">
-      Stars from HYG and ESA Gaia DR3 · Deep sky from OpenNGC · Milky Way from ESA/Gaia/DPAC · Satellites from
-      CelesTrak · Maps © OpenStreetMap contributors
+      Satellites from CelesTrak · Stars from HYG · Milky Way from ESA/Gaia/DPAC · Maps ©
+      OpenStreetMap contributors · Terrain from AWS Terrain Tiles
     </span>
   </footer>
 );
@@ -168,32 +168,23 @@ export const App = () => (
     <Navigation />
     <main>
       <Hero />
-      <section class="showcase" id="sky">
+      <section class="showcase" id="orbit">
         <Reveal>
           <Screenshot
-            source="/shots/sky.jpg"
-            alt="Groundstation showing the Milky Way rising over the mountains around Sarajevo at dusk"
+            source="/shots/orbit.jpg"
+            alt="Groundstation showing Earth wrapped in satellites, one orbit highlighted with its upcoming passes"
             width={SCREENSHOT_WIDTH_PX}
             height={SCREENSHOT_HEIGHT_PX}
           />
         </Reveal>
       </section>
       <Feature
-        lines={["Deep sky,", "up close."]}
-        text="Zoom into real photographs of galaxies and nebulae, placed exactly where they are."
-        source="/shots/andromeda.jpg"
-        alt="The Andromeda Galaxy in Groundstation, with its details panel"
-        width={SCREENSHOT_WIDTH_PX}
-        height={SCREENSHOT_HEIGHT_PX}
-      />
-      <Feature
-        lines={["Everything in orbit,", "one key away."]}
-        text="Follow every active satellite, its passes over you and its path around Earth."
-        source="/shots/orbit.jpg"
-        alt="Earth surrounded by thousands of satellites, with one orbit highlighted"
-        width={ORBIT_WIDTH_PX}
-        height={ORBIT_HEIGHT_PX}
-        isFramed={false}
+        lines={["Low orbit to", "geostationary."]}
+        text="Step back from the swarm of low orbits to the ring of satellites parked over the equator."
+        source="/shots/geostationary.jpg"
+        alt="Earth inside the ring of geostationary satellites"
+        width={GEOSTATIONARY_WIDTH_PX}
+        height={GEOSTATIONARY_HEIGHT_PX}
       />
       <Gestures />
       <Details />
