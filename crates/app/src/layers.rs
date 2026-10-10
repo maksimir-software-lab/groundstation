@@ -11,8 +11,6 @@ const VISIBLE_THRESHOLD: f64 = 1e-3;
 #[serde(rename_all = "snake_case")]
 pub enum Layer {
     Stars,
-    Galaxies,
-    Nebulae,
     Planets,
     Satellites,
     SatelliteTrails,
@@ -25,7 +23,7 @@ pub enum Layer {
     Labels,
 }
 
-pub const LAYER_COUNT: usize = 13;
+pub const LAYER_COUNT: usize = 11;
 /// Layers introduced together with `LayerSelection::known`; selections saved before it
 /// knew every other layer.
 const LAYERS_ADDED_WITH_TRACKING: [Layer; 1] = [Layer::Landscape];
@@ -40,8 +38,6 @@ pub enum LayerSection {
 impl Layer {
     pub const ALL: [Self; LAYER_COUNT] = [
         Self::Stars,
-        Self::Galaxies,
-        Self::Nebulae,
         Self::Planets,
         Self::Satellites,
         Self::SatelliteTrails,
@@ -57,8 +53,6 @@ impl Layer {
     pub fn label(self) -> &'static str {
         match self {
             Self::Stars => "Stars",
-            Self::Galaxies => "Galaxies",
-            Self::Nebulae => "Nebulae",
             Self::Planets => "Sun, Moon & planets",
             Self::Satellites => "Satellites",
             Self::SatelliteTrails => "Satellite trails",
@@ -75,8 +69,6 @@ impl Layer {
     pub fn shortcut(self) -> Option<&'static str> {
         match self {
             Self::Stars => Some("1"),
-            Self::Galaxies => Some("2"),
-            Self::Nebulae => Some("3"),
             Self::Planets => Some("4"),
             Self::Satellites => Some("5"),
             Self::MilkyWay => Some("6"),
@@ -90,8 +82,6 @@ impl Layer {
     pub fn section(self) -> LayerSection {
         match self {
             Self::Stars
-            | Self::Galaxies
-            | Self::Nebulae
             | Self::Planets
             | Self::Satellites
             | Self::SatelliteTrails

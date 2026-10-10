@@ -3,32 +3,20 @@
 use anyhow::{Context, Result};
 use groundstation_assets::compression::decompress;
 use groundstation_astro::{
-    catalog::{
-        DeepSkyRecord, NameTable, ObjectNames, SpriteRecord, StarDetails, StarRecord,
-        decode_records,
-    },
+    catalog::{NameTable, StarDetails, StarRecord, decode_records},
     minor_bodies::SolarSystemData,
 };
 use groundstation_render::StaticAssets;
 
-use crate::star_zones::StarZones;
-
 const STAR_CATALOG: &[u8] = include_bytes!("../../../assets/catalogs/stars.bin.zst");
 const STAR_DETAILS: &[u8] = include_bytes!("../../../assets/catalogs/star_details.bin.zst");
 const STAR_NAMES: &[u8] = include_bytes!("../../../assets/catalogs/star_names.tsv.zst");
-const DEEP_SKY_CATALOG: &[u8] = include_bytes!("../../../assets/catalogs/deep_sky.bin.zst");
-const DEEP_SKY_NAMES: &[u8] = include_bytes!("../../../assets/catalogs/deep_sky_names.tsv.zst");
-const SPRITE_CATALOG: &[u8] = include_bytes!("../../../assets/catalogs/sprites.bin.zst");
 const SOLAR_SYSTEM: &[u8] = include_bytes!("../../../assets/catalogs/solar_system.bin.zst");
 
 pub struct Catalogs {
     pub stars: Vec<StarRecord>,
     pub star_details: Vec<StarDetails>,
     pub star_names: NameTable,
-    pub star_zones: StarZones,
-    pub deep_sky: Vec<DeepSkyRecord>,
-    pub deep_sky_names: NameTable,
-    pub sprites: Vec<SpriteRecord>,
     pub solar_system: SolarSystemData,
 }
 
@@ -38,37 +26,21 @@ fn decompress_text(bytes: &[u8]) -> Result<String> {
 
 impl Catalogs {
     pub fn load() -> Result<Self> {
-        let stars: Vec<StarRecord> =
-            decode_records(&decompress(STAR_CATALOG)?).context("decoding the star catalog")?;
-
         Ok(Self {
-            star_zones: StarZones::new(&stars),
-            stars,
+            stars: decode_records(&decompress(STAR_CATALOG)?)
+                .context("decoding the star catalog")?,
             star_details: decode_records(&decompress(STAR_DETAILS)?)
                 .context("decoding star details")?,
             star_names: NameTable::parse(&decompress_text(STAR_NAMES)?),
-            deep_sky: decode_records(&decompress(DEEP_SKY_CATALOG)?)
-                .context("decoding the deep-sky catalog")?,
-            deep_sky_names: NameTable::parse(&decompress_text(DEEP_SKY_NAMES)?),
-            sprites: decode_records(&decompress(SPRITE_CATALOG)?)
-                .context("decoding the sprite catalog")?,
             solar_system: postcard::from_bytes(&decompress(SOLAR_SYSTEM)?)
                 .context("decoding Solar System data")?,
         })
     }
 
-    /// The catalog records the renderer uploads once at startup, with the faint stars
-    /// rearranged by sky zone in `zoned_star_records`.
-    pub fn renderer_assets<'a>(&'a self, zoned_star_records: &'a [StarRecord]) -> StaticAssets<'a> {
+    /// The catalog records the renderer uploads once at startup.
+    pub fn renderer_assets(&self) -> StaticAssets<'_> {
         StaticAssets {
-            star_bytes: bytemuck::cast_slice(
-                self.stars
-                    .get(..self.star_zones.bright_count() as usize)
-                    .unwrap_or_default(),
-            ),
-            zoned_star_bytes: bytemuck::cast_slice(zoned_star_records),
-            deep_sky_bytes: bytemuck::cast_slice(&self.deep_sky),
-            sprite_bytes: bytemuck::cast_slice(&self.sprites),
+            star_bytes: bytemuck::cast_slice(&self.stars),
         }
     }
 
@@ -88,24 +60,6 @@ impl Catalogs {
             .or_else(|| self.hipparcos_id(index).map(|id| format!("HIP {id}")))
             .unwrap_or_else(|| "Star".to_owned())
     }
-
-    pub fn deep_sky_title(&self, index: u32) -> String {
-        title_from_names(self.deep_sky_names.get(index)).unwrap_or_else(|| {
-            self.deep_sky
-                .get(index as usize)
-                .map_or("Deep-sky object", |record| record.kind().label())
-                .to_owned()
-        })
-    }
-}
-
-fn title_from_names(maybe_names: Option<&ObjectNames>) -> Option<String> {
-    let names = maybe_names?;
-
-    names
-        .common_name
-        .clone()
-        .or_else(|| names.designations.first().cloned())
 }
 
 #[cfg(test)]
@@ -116,8 +70,7 @@ mod tests {
     fn embedded_catalogs_decode_and_are_sorted() {
         let catalogs = Catalogs::load().expect("embedded catalogs are valid");
 
-        assert!(catalogs.stars.len() > 100_000);
-        assert!(catalogs.deep_sky.len() > 10_000);
+        assert!(catalogs.stars.len() > 5_000);
         assert!(
             catalogs
                 .stars

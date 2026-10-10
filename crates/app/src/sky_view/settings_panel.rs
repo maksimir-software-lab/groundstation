@@ -36,10 +36,10 @@ const COORDINATE_FORMAT_STEPS: [(CoordinateFormat, &str); 2] = [
 const VALUE_TOLERANCE: f64 = 1e-6;
 /// Written into the bundle's resources by `cargo xtask bundle`.
 const ACKNOWLEDGEMENTS_FILE: &str = "Acknowledgements.txt";
-const ATTRIBUTION: &str = "Stars: HYG (Hipparcos, Yale, Gliese), ESA Gaia DR3 · Deep sky: OpenNGC · \
+const ATTRIBUTION: &str = "Satellites: CelesTrak · Stars: HYG (Hipparcos, Yale, Gliese) · \
     Planets: JPL Horizons, Solar System Scope · Milky Way: ESA/Gaia/DPAC · Night lights: NASA \
-    Black Marble · Satellites: CelesTrak · Places: GeoNames · Maps: OpenStreetMap \
-    contributors, OpenMapTiles, OpenFreeMap, Natural Earth · Terrain: AWS Terrain Tiles";
+    Black Marble · Places: GeoNames · Maps: OpenStreetMap contributors, OpenMapTiles, \
+    OpenFreeMap, Natural Earth · Terrain: AWS Terrain Tiles";
 
 /// The licenses and credits bundled next to the executable, when running from the app.
 fn acknowledgements_path() -> Option<std::path::PathBuf> {

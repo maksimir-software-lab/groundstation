@@ -1,4 +1,4 @@
-use std::{collections::HashMap, path::Path};
+use std::path::Path;
 
 use anyhow::{Context, Result};
 use flate2::read::GzDecoder;
@@ -7,26 +7,15 @@ use groundstation_astro::catalog::{
 };
 use serde::Deserialize;
 
-use crate::{
-    download,
-    gaia::{self, GaiaStar},
-    write_compressed,
-};
+use crate::{download, write_compressed};
 
-pub const DEFAULT_LIMITING_MAGNITUDE: f32 = 12.0;
+/// Naked-eye stars, enough for a backdrop to satellite passes.
+pub const DEFAULT_LIMITING_MAGNITUDE: f32 = 6.5;
 const HYG_URL: &str =
     "https://codeberg.org/astronexus/hyg/media/branch/main/data/hyg/CURRENT/hyg_v44.csv.gz";
 const UNKNOWN_DISTANCE_PC: f64 = 100_000.0;
 const DEFAULT_COLOR_INDEX: f32 = 0.6;
 const SUN_CATALOG_ID: u32 = 0;
-/// Gaia saturates on bright stars, where Hipparcos (through HYG) is complete and better.
-const GAIA_MIN_VISUAL_MAGNITUDE: f32 = 7.0;
-/// A Gaia star this close to an HYG star of similar brightness is the same star.
-const DUPLICATE_RADIUS_ARCSEC: f64 = 6.0;
-const DUPLICATE_MAX_MAGNITUDE_DIFFERENCE: f32 = 1.0;
-const ARCSEC_PER_RADIAN: f64 = 206_264.806;
-/// Cells of the lookup grid used to find nearby HYG stars, in radians.
-const DUPLICATE_CELL_RAD: f64 = 1e-3;
 const GREEK_LETTER_BY_BAYER_ABBREVIATION: [(&str, &str); 24] = [
     ("Alp", "α"),
     ("Bet", "β"),
@@ -103,33 +92,6 @@ pub fn build(output_directory: &Path, limiting_magnitude: f32) -> Result<()> {
         })
         .collect::<Result<Vec<_>, _>>()
         .context("parsing HYG catalog")?;
-    let hyg_positions: Vec<(f64, f64, f32)> = stars
-        .iter()
-        .map(|star| {
-            (
-                star.record.right_ascension_rad(),
-                star.record.declination_rad(),
-                star.record.magnitude(),
-            )
-        })
-        .collect();
-    let duplicates = DuplicateIndex::new(&hyg_positions);
-    let gaia_stars: Vec<Star> = gaia::stars()?
-        .into_iter()
-        .filter(|star| {
-            star.visual_magnitude >= GAIA_MIN_VISUAL_MAGNITUDE
-                && star.visual_magnitude <= limiting_magnitude
-                && !duplicates.contains(star)
-        })
-        .map(star_from_gaia)
-        .collect();
-
-    eprintln!(
-        "{} HYG stars and {} Gaia DR3 stars",
-        stars.len(),
-        gaia_stars.len()
-    );
-    stars.extend(gaia_stars);
     stars.sort_by(|left, right| left.record.magnitude().total_cmp(&right.record.magnitude()));
 
     let records: Vec<StarRecord> = stars.iter().map(|star| star.record).collect();
@@ -155,79 +117,6 @@ pub fn build(output_directory: &Path, limiting_magnitude: f32) -> Result<()> {
     )?;
 
     Ok(())
-}
-
-/// HYG stars bucketed by position, to recognize Gaia stars HYG already has.
-struct DuplicateIndex<'a> {
-    positions: &'a [(f64, f64, f32)],
-    indices_by_cell: HashMap<(i64, i64), Vec<usize>>,
-}
-
-fn cell_of(right_ascension_rad: f64, declination_rad: f64) -> (i64, i64) {
-    (
-        (right_ascension_rad * declination_rad.cos() / DUPLICATE_CELL_RAD).floor() as i64,
-        (declination_rad / DUPLICATE_CELL_RAD).floor() as i64,
-    )
-}
-
-impl<'a> DuplicateIndex<'a> {
-    fn new(positions: &'a [(f64, f64, f32)]) -> Self {
-        let indices_by_cell = positions.iter().enumerate().fold(
-            HashMap::<(i64, i64), Vec<usize>>::new(),
-            |mut cells, (index, (right_ascension_rad, declination_rad, _))| {
-                cells
-                    .entry(cell_of(*right_ascension_rad, *declination_rad))
-                    .or_default()
-                    .push(index);
-                cells
-            },
-        );
-
-        Self {
-            positions,
-            indices_by_cell,
-        }
-    }
-
-    fn contains(&self, star: &GaiaStar) -> bool {
-        let (cell_x, cell_y) = cell_of(star.right_ascension_rad, star.declination_rad);
-
-        (cell_x - 1..=cell_x + 1)
-            .flat_map(|x| (cell_y - 1..=cell_y + 1).map(move |y| (x, y)))
-            .filter_map(|cell| self.indices_by_cell.get(&cell))
-            .flatten()
-            .filter_map(|index| self.positions.get(*index))
-            .any(|(right_ascension_rad, declination_rad, magnitude)| {
-                let right_ascension_difference = (star.right_ascension_rad - right_ascension_rad
-                    + std::f64::consts::PI)
-                    .rem_euclid(std::f64::consts::TAU)
-                    - std::f64::consts::PI;
-                let separation_arcsec = (right_ascension_difference * declination_rad.cos())
-                    .hypot(star.declination_rad - declination_rad)
-                    * ARCSEC_PER_RADIAN;
-
-                separation_arcsec < DUPLICATE_RADIUS_ARCSEC
-                    && (magnitude - star.visual_magnitude).abs()
-                        < DUPLICATE_MAX_MAGNITUDE_DIFFERENCE
-            })
-    }
-}
-
-fn star_from_gaia(star: GaiaStar) -> Star {
-    Star {
-        record: StarRecord::encode(
-            star.right_ascension_rad,
-            star.declination_rad,
-            star.proper_motion_mas_per_year,
-            star.visual_magnitude,
-            star.color_index,
-        ),
-        details: StarDetails::new(0, star.maybe_distance_pc),
-        names: ObjectNames {
-            common_name: None,
-            designations: Vec::new(),
-        },
-    }
 }
 
 fn star_from_row(row: HygRow) -> Star {

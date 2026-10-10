@@ -6,7 +6,7 @@ use std::{f64::consts::TAU, sync::Arc};
 use glam::{DMat3, DVec2, DVec3};
 use groundstation_astro::{
     Epoch, Observer, SkyOrientation,
-    catalog::{DeepSkyKind, count_brighter_than},
+    catalog::count_brighter_than,
     minor_bodies::SolarSystemData,
     rotation::body_from_j2000,
     satellites::{HorizonFrame, Satellite, SatelliteObservation, SatelliteState},
@@ -38,7 +38,6 @@ const NATURAL_NAKED_EYE_LIMIT_MAGNITUDE: f64 = 6.6;
 const MAX_LIMITING_MAGNITUDE: f64 = 12.5;
 const TWILIGHT_MAGNITUDE_PENALTY: f64 = 3.5;
 const DAYLIGHT_MAGNITUDE_PENALTY: f64 = 5.0;
-const DEEP_SKY_MAGNITUDE_ALLOWANCE: f64 = 3.0;
 const CATALOG_DRAW_MARGIN_MAGNITUDES: f32 = 1.0;
 const MILKY_WAY_INTENSITY: f64 = 0.022;
 const MILKY_WAY_FADE_START_MAGNITUDE: f64 = 4.2;
@@ -88,7 +87,6 @@ const TEXTURED_BODY_TINT: [f32; 3] = [1.0, 1.0, 1.0];
 pub enum SkyObject {
     Body(BodyId),
     Star(u32),
-    DeepSky(u32),
     Satellite(u64),
 }
 
@@ -103,10 +101,6 @@ pub struct Scene {
     pub projection: Projection,
     pub uniforms: SkyUniforms,
     pub star_count: u32,
-    /// Faint stars in view, as ranges into the catalog's zone-ordered stars.
-    pub zoned_star_ranges: Vec<std::ops::Range<u32>>,
-    pub deep_sky_count: u32,
-    pub sprite_count: u32,
     pub bodies: Vec<BodyInstance>,
     pub lines: Vec<LineSegment>,
     pub body_states: Vec<BodyState>,
@@ -178,10 +172,6 @@ impl Ephemeris {
                 .stars
                 .get(index as usize)
                 .map(|star| star_direction(star, self.orientation.epoch.years_since_j2000_tt())),
-            SkyObject::DeepSky(index) => catalogs
-                .deep_sky
-                .get(index as usize)
-                .map(|record| DVec3::from_array(record.direction_j2000.map(f64::from))),
             SkyObject::Satellite(norad_id) => satellites
                 .iter()
                 .find(|satellite| satellite.norad_id == norad_id)
@@ -191,26 +181,6 @@ impl Ephemeris {
                 .map(|observation| observation.direction_j2000),
         }
     }
-}
-
-/// The view's center in J2000 and the angle from it to the farthest screen corner.
-fn view_cone(
-    projection: &Projection,
-    viewport: Viewport,
-    orientation: &SkyOrientation,
-) -> (DVec3, f64) {
-    let center = projection.unproject(DVec2::new(viewport.width_px, viewport.height_px) / 2.0);
-    let radius_rad = [
-        DVec2::ZERO,
-        DVec2::new(viewport.width_px, 0.0),
-        DVec2::new(0.0, viewport.height_px),
-        DVec2::new(viewport.width_px, viewport.height_px),
-    ]
-    .into_iter()
-    .map(|corner| projection.unproject(corner).angle_between(center))
-    .fold(0.0, f64::max);
-
-    (orientation.j2000_from_horizontal_vector(center), radius_rad)
 }
 
 pub fn star_direction(
@@ -270,40 +240,14 @@ impl Scene {
         let limiting_magnitude = (naked_eye_limit + zoom_gain_magnitudes)
             .clamp(MIN_LIMITING_MAGNITUDE, MAX_LIMITING_MAGNITUDE)
             - sky_penalty_magnitudes;
-        let deep_sky_limiting_magnitude = limiting_magnitude + DEEP_SKY_MAGNITUDE_ALLOWANCE;
         let naked_eye_darkness = smoothstep(
             MILKY_WAY_FADE_START_MAGNITUDE,
             MILKY_WAY_FADE_END_MAGNITUDE,
             naked_eye_limit - sky_penalty_magnitudes,
         );
         let star_magnitude_limit = limiting_magnitude as f32 + CATALOG_DRAW_MARGIN_MAGNITUDES;
-        let star_zones = &input.catalogs.star_zones;
         let star_count = if visibility.is_visible(Layer::Stars) {
             count_brighter_than(&input.catalogs.stars, star_magnitude_limit)
-                .min(star_zones.bright_count() as usize)
-        } else {
-            0
-        };
-        let zoned_star_ranges = if visibility.is_visible(Layer::Stars) {
-            let (view_center_j2000, view_radius_rad) =
-                view_cone(&projection, input.viewport, &orientation);
-
-            star_zones.visible_ranges(
-                &input.catalogs.stars,
-                view_center_j2000,
-                view_radius_rad,
-                star_magnitude_limit,
-            )
-        } else {
-            Vec::new()
-        };
-        let is_deep_sky_visible =
-            visibility.is_visible(Layer::Galaxies) || visibility.is_visible(Layer::Nebulae);
-        let deep_sky_count = if is_deep_sky_visible {
-            count_brighter_than(
-                &input.catalogs.deep_sky,
-                deep_sky_limiting_magnitude as f32 + CATALOG_DRAW_MARGIN_MAGNITUDES,
-            )
         } else {
             0
         };
@@ -487,7 +431,7 @@ impl Scene {
             pixel_scale: scene_pixel_scale as f32,
             years_since_j2000: orientation.epoch.years_since_j2000_tt() as f32,
             limiting_magnitude: limiting_magnitude as f32,
-            deep_sky_limiting_magnitude: deep_sky_limiting_magnitude as f32,
+            deep_sky_limiting_magnitude: 0.0,
             daylight: daylight as f32,
             twilight: twilight as f32,
             exposure: EXPOSURE,
@@ -539,9 +483,6 @@ impl Scene {
             projection,
             uniforms,
             star_count: star_count as u32,
-            zoned_star_ranges,
-            deep_sky_count: deep_sky_count as u32,
-            sprite_count: input.catalogs.sprites.len() as u32,
             bodies,
             lines,
             body_states,
@@ -606,17 +547,6 @@ impl Scene {
             } else {
                 0
             },
-            deep_sky_count: self.deep_sky_count,
-            is_galaxy_visible: self.visibility.is_enabled(Layer::Galaxies),
-            is_nebula_visible: self.visibility.is_enabled(Layer::Nebulae),
-        }
-    }
-
-    fn is_deep_sky_kind_visible(&self, kind: DeepSkyKind) -> bool {
-        if kind == DeepSkyKind::Galaxy {
-            self.visibility.is_enabled(Layer::Galaxies)
-        } else {
-            self.visibility.is_enabled(Layer::Nebulae)
         }
     }
 
@@ -682,24 +612,6 @@ impl Scene {
                     PICK_RADIUS_PX,
                 )
             });
-        let years = self.orientation.epoch.years_since_j2000_tt();
-        let zoned_star_candidates = self
-            .zoned_star_ranges
-            .iter()
-            .cloned()
-            .flatten()
-            .filter_map(|zone_ordered_index| catalogs.star_zones.catalog_index(zone_ordered_index))
-            .filter_map(|index| {
-                let star = catalogs.stars.get(index as usize)?;
-
-                candidate(
-                    SkyObject::Star(index),
-                    star_direction(star, years),
-                    f64::from(star.magnitude()),
-                    PICK_RADIUS_PX,
-                )
-            });
-
         if let Some(gpu_pick) = maybe_gpu_pick {
             let gpu_candidates = gpu_pick
                 .star
@@ -709,22 +621,16 @@ impl Scene {
                         f64::from(candidate.score_px),
                     )
                 })
-                .into_iter()
-                .chain(gpu_pick.deep_sky.map(|candidate| {
-                    (
-                        SkyObject::DeepSky(candidate.index),
-                        f64::from(candidate.score_px),
-                    )
-                }));
+                .into_iter();
 
             return body_candidates
                 .chain(satellite_candidates)
-                .chain(zoned_star_candidates)
                 .chain(gpu_candidates)
                 .min_by(|(_, left_score), (_, right_score)| left_score.total_cmp(right_score))
                 .map(|(object, _)| object);
         }
 
+        let years = self.orientation.epoch.years_since_j2000_tt();
         let star_candidates = catalogs
             .stars
             .iter()
@@ -739,32 +645,9 @@ impl Scene {
                     PICK_RADIUS_PX,
                 )
             });
-        let deep_sky_candidates = catalogs
-            .deep_sky
-            .iter()
-            .take(self.deep_sky_count as usize)
-            .zip(0_u32..)
-            .filter(|(record, _)| self.is_deep_sky_kind_visible(record.kind()))
-            .filter_map(|(record, index)| {
-                let direction = DVec3::from_array(record.direction_j2000.map(f64::from));
-                let reach_px = f64::from(record.major_axis_rad) / 2.0
-                    * self
-                        .projection
-                        .pixels_per_radian(self.projection.apparent_horizontal(direction));
-
-                candidate(
-                    SkyObject::DeepSky(index),
-                    direction,
-                    f64::from(record.magnitude) - DEEP_SKY_MAGNITUDE_ALLOWANCE,
-                    reach_px,
-                )
-            });
-
         body_candidates
             .chain(satellite_candidates)
             .chain(star_candidates)
-            .chain(zoned_star_candidates)
-            .chain(deep_sky_candidates)
             .min_by(|(_, left_score), (_, right_score)| left_score.total_cmp(right_score))
             .map(|(object, _)| object)
     }

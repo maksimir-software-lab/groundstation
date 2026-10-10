@@ -302,11 +302,6 @@ pub fn write(output: &Path) -> Result<()> {
     section(&mut text, "Groundstation", &read("LICENSE-MIT")?);
     section(&mut text, "Catalogs", &read("assets/catalogs/NOTICE")?);
     section(&mut text, "Textures", &read("assets/textures/NOTICE")?);
-    section(
-        &mut text,
-        "Deep-sky photographs (object: credit (license), source)",
-        &read("assets/textures/SPRITE_CREDITS")?,
-    );
     section(&mut text, "Services", RUNTIME_SERVICES);
 
     let _ = write!(

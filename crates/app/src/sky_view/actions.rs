@@ -31,8 +31,6 @@ actions!(
         ToggleLocationPicker,
         ToggleNightVision,
         ToggleStars,
-        ToggleGalaxies,
-        ToggleNebulae,
         TogglePlanets,
         ToggleSatellites,
         ToggleMilkyWay,
@@ -78,8 +76,6 @@ pub fn key_bindings() -> Vec<KeyBinding> {
         KeyBinding::new("o", ToggleOrbitView, browse),
         KeyBinding::new("v", ToggleNightVision, browse),
         KeyBinding::new("1", ToggleStars, browse),
-        KeyBinding::new("2", ToggleGalaxies, browse),
-        KeyBinding::new("3", ToggleNebulae, browse),
         KeyBinding::new("4", TogglePlanets, browse),
         KeyBinding::new("5", ToggleSatellites, browse),
         KeyBinding::new("6", ToggleMilkyWay, browse),
@@ -172,8 +168,6 @@ pub fn register_actions(element: Div, cx: &mut Context<SkyView>) -> Div {
         )
         .on_action(cx.listener(|view, _: &ToggleNightVision, _, cx| view.toggle_night_vision(cx)));
     let element = on_layer::<ToggleStars>(element, Layer::Stars, cx);
-    let element = on_layer::<ToggleGalaxies>(element, Layer::Galaxies, cx);
-    let element = on_layer::<ToggleNebulae>(element, Layer::Nebulae, cx);
     let element = on_layer::<TogglePlanets>(element, Layer::Planets, cx);
     let element = on_layer::<ToggleSatellites>(element, Layer::Satellites, cx);
     let element = on_layer::<ToggleMilkyWay>(element, Layer::MilkyWay, cx);

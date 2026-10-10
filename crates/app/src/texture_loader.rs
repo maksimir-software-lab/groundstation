@@ -12,18 +12,16 @@ use groundstation_render::TextureSlot;
 use rayon::prelude::*;
 
 const TEXTURE_ARCHIVE: &[u8] = include_bytes!("../../../assets/textures/textures.sgza");
-const SPRITE_ARCHIVE: &[u8] = include_bytes!("../../../assets/textures/sprites.sgza");
 const CACHE_FORMAT_VERSION: u64 = 1;
 const FNV_OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV_PRIME: u64 = 0x0100_0000_01b3;
 
 /// Textures needed for the first frames; the Earth map waits for the globe.
-pub const SKY_SLOTS: [TextureSlot; 5] = [
+pub const SKY_SLOTS: [TextureSlot; 4] = [
     TextureSlot::MilkyWay,
     TextureSlot::Moon,
     TextureSlot::Planets,
     TextureSlot::SaturnRing,
-    TextureSlot::Sprites,
 ];
 
 fn fnv1a(sources: &[&[u8]]) -> u64 {
@@ -42,7 +40,6 @@ fn sources(slot: TextureSlot) -> Result<Vec<&'static [u8]>> {
         TextureSlot::Planets => (TEXTURE_ARCHIVE, "planet/"),
         TextureSlot::SaturnRing => (TEXTURE_ARCHIVE, "saturn_ring"),
         TextureSlot::Earth => (TEXTURE_ARCHIVE, "earth"),
-        TextureSlot::Sprites => (SPRITE_ARCHIVE, "sprite/"),
         TextureSlot::Map => anyhow::bail!("the street map is built from downloaded tiles"),
         TextureSlot::Horizon => anyhow::bail!("the skyline is traced from downloaded terrain"),
     };

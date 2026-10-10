@@ -22,8 +22,6 @@ const INITIAL_LINE_CAPACITY: usize = 1_024;
 const INITIAL_ORBIT_POINT_CAPACITY: usize = 16_384;
 const BLOOM_LEVEL_COUNT: usize = 5;
 const STAR_RECORD_STRIDE: u64 = 16;
-const DEEP_SKY_RECORD_STRIDE: u64 = 44;
-const SPRITE_RECORD_STRIDE: u64 = 44;
 const COMMON_SHADER: &str = include_str!("shaders/common.wgsl");
 const ORBIT_EARTH_SHADER: &str = concat!(
     include_str!("shaders/orbit_common.wgsl"),
@@ -43,26 +41,6 @@ const ORBIT_LINES_SHADER: &str = concat!(
 const STAR_ATTRIBUTES: [wgpu::VertexAttribute; 2] = wgpu::vertex_attr_array![
     0 => Uint32x2,
     1 => Uint32x2,
-];
-const DEEP_SKY_ATTRIBUTES: [wgpu::VertexAttribute; 8] = [
-    vertex_attribute(0, wgpu::VertexFormat::Float32x3, 0),
-    vertex_attribute(1, wgpu::VertexFormat::Float32, 12),
-    vertex_attribute(2, wgpu::VertexFormat::Float32, 16),
-    vertex_attribute(3, wgpu::VertexFormat::Float32, 20),
-    vertex_attribute(4, wgpu::VertexFormat::Float32, 24),
-    vertex_attribute(5, wgpu::VertexFormat::Uint32, 28),
-    vertex_attribute(6, wgpu::VertexFormat::Uint32, 32),
-    vertex_attribute(7, wgpu::VertexFormat::Float32, 40),
-];
-const SPRITE_ATTRIBUTES: [wgpu::VertexAttribute; 8] = [
-    vertex_attribute(0, wgpu::VertexFormat::Float32x3, 0),
-    vertex_attribute(1, wgpu::VertexFormat::Float32, 12),
-    vertex_attribute(2, wgpu::VertexFormat::Float32, 16),
-    vertex_attribute(3, wgpu::VertexFormat::Float32, 20),
-    vertex_attribute(4, wgpu::VertexFormat::Float32, 24),
-    vertex_attribute(5, wgpu::VertexFormat::Float32, 28),
-    vertex_attribute(6, wgpu::VertexFormat::Uint32, 32),
-    vertex_attribute(7, wgpu::VertexFormat::Uint32, 40),
 ];
 const BODY_ATTRIBUTES: [wgpu::VertexAttribute; 10] = wgpu::vertex_attr_array![
     0 => Float32x3,
@@ -101,12 +79,6 @@ const LINE_BUFFERS: [Option<wgpu::VertexBufferLayout<'static>>; 1] = [Some(insta
 ))];
 const STAR_BUFFERS: [Option<wgpu::VertexBufferLayout<'static>>; 1] =
     [Some(instanced(STAR_RECORD_STRIDE, &STAR_ATTRIBUTES))];
-const DEEP_SKY_BUFFERS: [Option<wgpu::VertexBufferLayout<'static>>; 1] = [Some(instanced(
-    DEEP_SKY_RECORD_STRIDE,
-    &DEEP_SKY_ATTRIBUTES,
-))];
-const SPRITE_BUFFERS: [Option<wgpu::VertexBufferLayout<'static>>; 1] =
-    [Some(instanced(SPRITE_RECORD_STRIDE, &SPRITE_ATTRIBUTES))];
 const BODY_BUFFERS: [Option<wgpu::VertexBufferLayout<'static>>; 1] = [Some(instanced(
     size_of::<BodyInstance>() as u64,
     &BODY_ATTRIBUTES,
@@ -120,18 +92,6 @@ const fn instanced(
         array_stride,
         step_mode: wgpu::VertexStepMode::Instance,
         attributes,
-    }
-}
-
-const fn vertex_attribute(
-    shader_location: u32,
-    format: wgpu::VertexFormat,
-    offset: u64,
-) -> wgpu::VertexAttribute {
-    wgpu::VertexAttribute {
-        format,
-        offset,
-        shader_location,
     }
 }
 
@@ -154,12 +114,7 @@ pub enum RenderError {
 /// Catalog records uploaded once, ready for the GPU. Textures arrive later through
 /// `SkyRenderer::set_texture`.
 pub struct StaticAssets<'a> {
-    /// Stars brighter than the zoning threshold, sorted by magnitude.
     pub star_bytes: &'a [u8],
-    /// Fainter stars in sky-zone order, drawn by the ranges each frame names.
-    pub zoned_star_bytes: &'a [u8],
-    pub deep_sky_bytes: &'a [u8],
-    pub sprite_bytes: &'a [u8],
 }
 
 pub struct Frame<'a> {
@@ -169,10 +124,6 @@ pub struct Frame<'a> {
     pub render_scale: f32,
     pub uniforms: SkyUniforms,
     pub star_count: u32,
-    /// Ranges of zoned faint stars in view.
-    pub zoned_star_ranges: &'a [std::ops::Range<u32>],
-    pub deep_sky_count: u32,
-    pub sprite_count: u32,
     pub bodies: &'a [BodyInstance],
     pub lines: &'a [LineSegment],
     pub globe: Option<GlobeUniforms>,
@@ -206,8 +157,6 @@ pub fn scene_size(size_px: [u32; 2], render_scale: f32) -> [u32; 2] {
 
 struct Pipelines {
     sky: wgpu::RenderPipeline,
-    deep_sky: wgpu::RenderPipeline,
-    sprites: wgpu::RenderPipeline,
     stars: wgpu::RenderPipeline,
     lines: wgpu::RenderPipeline,
     bodies: wgpu::RenderPipeline,
@@ -259,9 +208,6 @@ pub struct SkyRenderer {
     scene_size_px: [u32; 2],
     picker: Picker,
     star_buffer: wgpu::Buffer,
-    zoned_star_buffer: wgpu::Buffer,
-    deep_sky_buffer: wgpu::Buffer,
-    sprite_buffer: wgpu::Buffer,
     body_buffer: wgpu::Buffer,
     body_capacity: usize,
     line_buffer: wgpu::Buffer,
@@ -384,22 +330,12 @@ impl SkyRenderer {
         let orbit_bind_group =
             earth_bind_group(&device, &layouts.globe, &orbit_buffer, &texture_views);
         let star_buffer = static_buffer(&device, "stars", assets.star_bytes);
-        let deep_sky_buffer = static_buffer(&device, "deep sky", assets.deep_sky_bytes);
-        let picker = Picker::new(
-            &device,
-            &layouts.scene,
-            COMMON_SHADER,
-            &star_buffer,
-            &deep_sky_buffer,
-        );
+        let picker = Picker::new(&device, &layouts.scene, COMMON_SHADER, &star_buffer);
         let pipelines = Pipelines::new(&device, &layouts, surface_format, hdr_format);
         let targets = RenderTargets::new(&device, &layouts, hdr_format, [width, height]);
 
         Ok(Self {
             star_buffer,
-            zoned_star_buffer: static_buffer(&device, "zoned stars", assets.zoned_star_bytes),
-            deep_sky_buffer,
-            sprite_buffer: static_buffer(&device, "sprites", assets.sprite_bytes),
             hdr_format,
             repeat_sampler,
             clamp_sampler,
@@ -600,16 +536,6 @@ impl SkyRenderer {
         }
 
         let instanced_draws = [
-            (
-                &self.pipelines.deep_sky,
-                &self.deep_sky_buffer,
-                frame.deep_sky_count,
-            ),
-            (
-                &self.pipelines.sprites,
-                &self.sprite_buffer,
-                frame.sprite_count,
-            ),
             (&self.pipelines.stars, &self.star_buffer, frame.star_count),
             (
                 &self.pipelines.lines,
@@ -631,15 +557,6 @@ impl SkyRenderer {
             pass.set_pipeline(pipeline);
             pass.set_vertex_buffer(0, buffer.slice(..));
             pass.draw(0..QUAD_VERTEX_COUNT, 0..instance_count);
-        }
-
-        if !frame.zoned_star_ranges.is_empty() {
-            pass.set_pipeline(&self.pipelines.stars);
-            pass.set_vertex_buffer(0, self.zoned_star_buffer.slice(..));
-
-            for range in frame.zoned_star_ranges {
-                pass.draw(0..QUAD_VERTEX_COUNT, range.clone());
-            }
         }
     }
 
@@ -770,7 +687,6 @@ impl Layouts {
                 texture_binding(4, wgpu::TextureViewDimension::D2),
                 texture_binding(5, wgpu::TextureViewDimension::D2Array),
                 texture_binding(6, wgpu::TextureViewDimension::D2),
-                texture_binding(7, wgpu::TextureViewDimension::D2Array),
                 wgpu::BindGroupLayoutEntry {
                     visibility: wgpu::ShaderStages::VERTEX_FRAGMENT | wgpu::ShaderStages::COMPUTE,
                     ..texture_binding(8, wgpu::TextureViewDimension::D2)
@@ -958,18 +874,6 @@ impl Pipelines {
 
         Self {
             sky: scene_pass("sky", include_str!("shaders/sky.wgsl"), &[], None),
-            deep_sky: scene_pass(
-                "deep sky",
-                include_str!("shaders/deep_sky.wgsl"),
-                &DEEP_SKY_BUFFERS,
-                Some(additive),
-            ),
-            sprites: scene_pass(
-                "sprites",
-                include_str!("shaders/sprites.wgsl"),
-                &SPRITE_BUFFERS,
-                Some(additive),
-            ),
             stars: scene_pass(
                 "stars",
                 include_str!("shaders/stars.wgsl"),
@@ -1157,7 +1061,6 @@ fn scene_bind_group(
             texture_entry(4, view(TextureSlot::Moon)),
             texture_entry(5, view(TextureSlot::Planets)),
             texture_entry(6, view(TextureSlot::SaturnRing)),
-            texture_entry(7, view(TextureSlot::Sprites)),
             texture_entry(8, view(TextureSlot::Horizon)),
         ],
     })
@@ -1269,8 +1172,6 @@ mod tests {
     fn shaders_validate() {
         let shaders = [
             include_str!("shaders/sky.wgsl"),
-            include_str!("shaders/deep_sky.wgsl"),
-            include_str!("shaders/sprites.wgsl"),
             include_str!("shaders/stars.wgsl"),
             include_str!("shaders/bodies.wgsl"),
             include_str!("shaders/lines.wgsl"),

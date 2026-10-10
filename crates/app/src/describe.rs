@@ -40,7 +40,6 @@ pub fn describe(
     let description = match object {
         SkyObject::Body(id) => describe_body(id, scene, catalogs),
         SkyObject::Star(index) => describe_star(index, catalogs),
-        SkyObject::DeepSky(index) => describe_deep_sky(index, catalogs),
         SkyObject::Satellite(norad_id) => describe_satellite(norad_id, scene, satellites),
     }?;
     let direction_j2000 = object_direction(object, scene, catalogs, satellites)?;
@@ -66,10 +65,6 @@ fn object_direction(
         SkyObject::Star(index) => catalogs.stars.get(index as usize).map(|star| {
             crate::scene::star_direction(star, scene.orientation.epoch.years_since_j2000_tt())
         }),
-        SkyObject::DeepSky(index) => catalogs
-            .deep_sky
-            .get(index as usize)
-            .map(|record| glam::DVec3::from_array(record.direction_j2000.map(f64::from))),
         SkyObject::Satellite(norad_id) => scene
             .satellites
             .iter()
@@ -183,46 +178,6 @@ fn describe_star(index: u32, catalogs: &Catalogs) -> Option<Description> {
         .flatten()
         .collect(),
         maybe_image_credit: None,
-    })
-}
-
-fn describe_deep_sky(index: u32, catalogs: &Catalogs) -> Option<Description> {
-    let galaxy = catalogs.deep_sky.get(index as usize)?;
-    let magnitude_text = if galaxy.is_magnitude_known() {
-        format_magnitude(f64::from(galaxy.magnitude))
-    } else {
-        "—".to_owned()
-    };
-    let title = catalogs.deep_sky_title(index);
-    let subtitle = std::iter::once(galaxy.kind().label().to_owned())
-        .chain(
-            catalogs
-                .deep_sky_names
-                .get(index)
-                .into_iter()
-                .flat_map(|names| names.designations.iter().cloned()),
-        )
-        .filter(|part| *part != title)
-        .collect::<Vec<_>>()
-        .join(" · ");
-
-    Some(Description {
-        title,
-        subtitle,
-        rows: [
-            ("Magnitude", magnitude_text),
-            (
-                "Size",
-                format!(
-                    "{} × {}",
-                    format_angle(f64::from(galaxy.major_axis_rad)),
-                    format_angle(f64::from(galaxy.minor_axis_rad))
-                ),
-            ),
-        ]
-        .into_iter()
-        .collect(),
-        maybe_image_credit: crate::image_credits::sprite_credit(galaxy.sprite_layer),
     })
 }
 

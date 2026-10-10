@@ -168,115 +168,6 @@ impl CatalogRecord for StarDetails {
     }
 }
 
-#[repr(u32)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum DeepSkyKind {
-    Galaxy = 0,
-    EmissionNebula = 1,
-    PlanetaryNebula = 2,
-    ReflectionNebula = 3,
-    SupernovaRemnant = 4,
-}
-
-impl DeepSkyKind {
-    pub const ALL: [Self; 5] = [
-        Self::Galaxy,
-        Self::EmissionNebula,
-        Self::PlanetaryNebula,
-        Self::ReflectionNebula,
-        Self::SupernovaRemnant,
-    ];
-
-    pub fn from_raw(raw: u32) -> Self {
-        Self::ALL
-            .into_iter()
-            .find(|kind| *kind as u32 == raw)
-            .unwrap_or(Self::Galaxy)
-    }
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Galaxy => "Galaxy",
-            Self::EmissionNebula => "Emission nebula",
-            Self::PlanetaryNebula => "Planetary nebula",
-            Self::ReflectionNebula => "Reflection nebula",
-            Self::SupernovaRemnant => "Supernova remnant",
-        }
-    }
-
-    pub fn is_nebula(self) -> bool {
-        self != Self::Galaxy
-    }
-}
-
-pub const NO_SPRITE: u32 = u32::MAX;
-pub const DEEP_SKY_FLAG_MAGNITUDE_KNOWN: u32 = 1;
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Pod, Zeroable)]
-pub struct DeepSkyRecord {
-    /// Unit vector in the J2000 equatorial frame.
-    pub direction_j2000: [f32; 3],
-    /// Integrated visual magnitude; estimated from size when not measured.
-    pub magnitude: f32,
-    pub major_axis_rad: f32,
-    pub minor_axis_rad: f32,
-    /// Measured from north through east.
-    pub position_angle_rad: f32,
-    /// A `DeepSkyKind`.
-    pub kind: u32,
-    /// Index into the sprite texture array, or `NO_SPRITE`.
-    pub sprite_layer: u32,
-    pub flags: u32,
-    /// Smaller half extent of the sprite showing this object, zero without one.
-    pub sprite_half_size_rad: f32,
-}
-
-impl DeepSkyRecord {
-    pub fn kind(&self) -> DeepSkyKind {
-        DeepSkyKind::from_raw(self.kind)
-    }
-
-    pub fn is_magnitude_known(&self) -> bool {
-        self.flags & DEEP_SKY_FLAG_MAGNITUDE_KNOWN != 0
-    }
-}
-
-impl CatalogRecord for DeepSkyRecord {
-    const MAGIC: [u8; 4] = *b"SGZD";
-
-    fn magnitude(&self) -> f32 {
-        self.magnitude
-    }
-}
-
-/// A photograph of a deep-sky object, placed on the sky by its own astrometry.
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Pod, Zeroable)]
-pub struct SpriteRecord {
-    /// Image center in the J2000 equatorial frame.
-    pub direction_j2000: [f32; 3],
-    pub magnitude: f32,
-    pub half_width_rad: f32,
-    pub half_height_rad: f32,
-    /// Counter-clockwise angle from image up to celestial north.
-    pub north_angle_rad: f32,
-    /// Mean linear luminance of the image, used to conserve the object's flux.
-    pub mean_luminance: f32,
-    pub layer: u32,
-    pub deep_sky_index: u32,
-    /// The `DeepSkyKind` of the linked object.
-    pub kind: u32,
-}
-
-impl CatalogRecord for SpriteRecord {
-    const MAGIC: [u8; 4] = *b"SGZP";
-
-    fn magnitude(&self) -> f32 {
-        self.magnitude
-    }
-}
-
 pub fn encode_records<T: CatalogRecord>(records: &[T]) -> Vec<u8> {
     let header = [
         u32::from_le_bytes(T::MAGIC),
@@ -448,7 +339,7 @@ mod tests {
         let stars = [sample_star(1.0)];
 
         assert!(matches!(
-            decode_records::<DeepSkyRecord>(&encode_records(&stars)),
+            decode_records::<StarDetails>(&encode_records(&stars)),
             Err(CatalogError::Magic { .. })
         ));
     }

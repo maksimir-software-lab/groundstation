@@ -7,7 +7,6 @@ mod clock;
 mod coastlines;
 mod describe;
 mod globe;
-mod image_credits;
 mod layers;
 mod location;
 mod map_tiles;
@@ -21,7 +20,6 @@ mod scene;
 mod search;
 mod settings;
 mod sky_view;
-mod star_zones;
 mod terrain;
 mod texture_loader;
 mod ui;
@@ -143,9 +141,7 @@ fn main() -> Result<()> {
             };
             let catalogs = catalogs.clone();
             let window_handle = cx.open_window(window_options, move |window, cx| {
-                let zoned_star_records = catalogs.star_zones.zone_ordered_records(&catalogs.stars);
-                let renderer =
-                    create_renderer(window, &catalogs.renderer_assets(&zoned_star_records));
+                let renderer = create_renderer(window, &catalogs.renderer_assets());
 
                 cx.new(|cx| SkyView::new(renderer, catalogs, options, window, cx))
             });

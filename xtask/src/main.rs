@@ -5,9 +5,7 @@
 
 mod bundle;
 mod coastlines;
-mod deep_sky;
 mod earth;
-mod gaia;
 mod jxl;
 mod milky_way;
 mod notices;
@@ -15,7 +13,6 @@ mod places;
 mod planets;
 mod release;
 mod solar_system;
-mod sprites;
 mod stars;
 
 use std::{
@@ -43,7 +40,7 @@ enum Task {
         #[arg(long, default_value_t = stars::DEFAULT_LIMITING_MAGNITUDE)]
         star_limiting_magnitude: f32,
     },
-    /// Build textures and Earth data in `assets/textures`: Milky Way, planets, Earth, sprites.
+    /// Build textures and Earth data in `assets/textures`: Milky Way, planets and Earth.
     Textures,
     /// Fit and write the moon and minor planet ephemerides only.
     SolarSystem,
@@ -51,9 +48,7 @@ enum Task {
     Places,
     /// Write the low-detail land outlines used by small UI maps.
     Coastlines,
-    /// Rebuild only the galaxies, nebulae and their photographs.
-    DeepSky,
-    /// Rebuild only the star catalog: HYG merged with Gaia DR3.
+    /// Rebuild only the star catalog from HYG.
     Stars {
         #[arg(long, default_value_t = stars::DEFAULT_LIMITING_MAGNITUDE)]
         limiting_magnitude: f32,
@@ -81,7 +76,6 @@ fn main() -> Result<()> {
             fs::create_dir_all(&output_directory)?;
             stars::build(&output_directory, star_limiting_magnitude)?;
             fs::create_dir_all(workspace_root().join("assets/textures"))?;
-            deep_sky::build(&output_directory)?;
             solar_system::build(&output_directory)?;
             places::build(&output_directory)?;
             coastlines::build(&output_directory)?;
@@ -107,7 +101,6 @@ fn main() -> Result<()> {
         Task::SolarSystem => solar_system::build(&workspace_root().join("assets/catalogs")),
         Task::Places => places::build(&workspace_root().join("assets/catalogs")),
         Task::Coastlines => coastlines::build(&workspace_root().join("assets/catalogs")),
-        Task::DeepSky => deep_sky::build(&workspace_root().join("assets/catalogs")),
         Task::Stars { limiting_magnitude } => stars::build(
             &workspace_root().join("assets/catalogs"),
             limiting_magnitude,

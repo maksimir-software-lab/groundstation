@@ -1257,13 +1257,6 @@ impl SkyView {
                 .as_ref()
                 .map_or(scene.uniforms, |orbit| orbit.sky_uniforms),
             star_count: if is_orbit { 0 } else { scene.star_count },
-            zoned_star_ranges: if is_orbit {
-                Vec::new()
-            } else {
-                scene.zoned_star_ranges.clone()
-            },
-            deep_sky_count: if is_orbit { 0 } else { scene.deep_sky_count },
-            sprite_count: if is_orbit { 0 } else { scene.sprite_count },
             bodies: if is_orbit {
                 Vec::new()
             } else {
@@ -1315,9 +1308,6 @@ struct SkyFrame {
     render_scale: f32,
     uniforms: SkyUniforms,
     star_count: u32,
-    zoned_star_ranges: Vec<std::ops::Range<u32>>,
-    deep_sky_count: u32,
-    sprite_count: u32,
     bodies: Vec<BodyInstance>,
     lines: Vec<LineSegment>,
     globe: Option<GlobeUniforms>,
@@ -1334,9 +1324,6 @@ impl SkyFrame {
             render_scale: self.render_scale,
             uniforms: self.uniforms,
             star_count: self.star_count,
-            zoned_star_ranges: &self.zoned_star_ranges,
-            deep_sky_count: self.deep_sky_count,
-            sprite_count: self.sprite_count,
             bodies: &self.bodies,
             lines: &self.lines,
             globe: self.globe,

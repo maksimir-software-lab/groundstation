@@ -9,7 +9,6 @@ use crate::{catalogs::Catalogs, scene::SkyObject};
 
 const STAR_RANK_OFFSET: u32 = 1_000;
 const SATELLITE_RANK: u32 = 500_000;
-const GALAXY_RANK_OFFSET: u32 = 600_000;
 
 struct Entry {
     key: String,
@@ -59,23 +58,8 @@ impl SearchIndex {
                     rank: STAR_RANK_OFFSET + index,
                 })
         });
-        let deep_sky_entries = catalogs.deep_sky_names.iter().flat_map(|(index, names)| {
-            names
-                .common_name
-                .iter()
-                .chain(&names.designations)
-                .map(move |name| Entry {
-                    key: normalize(name),
-                    object: SkyObject::DeepSky(index),
-                    rank: GALAXY_RANK_OFFSET + index,
-                })
-        });
-
         Self {
-            entries: body_entries
-                .chain(star_entries)
-                .chain(deep_sky_entries)
-                .collect(),
+            entries: body_entries.chain(star_entries).collect(),
         }
     }
 
@@ -168,14 +152,6 @@ mod tests {
             index.find("Sirius", &catalogs, &[]),
             Some(SkyObject::Star(0))
         );
-        assert!(matches!(
-            index.find("m 31", &catalogs, &[]),
-            Some(SkyObject::DeepSky(_))
-        ));
-        assert!(matches!(
-            index.find("andromeda", &catalogs, &[]),
-            Some(SkyObject::DeepSky(_))
-        ));
         assert!(matches!(
             index.find("HIP 32349", &catalogs, &[]),
             Some(SkyObject::Star(0))

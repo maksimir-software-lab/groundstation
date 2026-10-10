@@ -26,7 +26,6 @@ const TOOLTIP_INTRO: Duration = Duration::from_millis(180);
 const MAX_STAR_LABELS: usize = 40;
 const STAR_LABEL_MAGNITUDE_MARGIN: f64 = 4.5;
 const STAR_LABEL_MAX_FIELD_OF_VIEW_DEG: f64 = 40.0;
-const DEEP_SKY_LABEL_MIN_RADIUS_PX: f64 = 18.0;
 const MOON_LABEL_MIN_SEPARATION_PX: f64 = 28.0;
 const PANEL_INSET_PX: f32 = 16.0;
 const TITLEBAR_HEIGHT_PX: f32 = 36.0;
@@ -74,24 +73,14 @@ impl SkyView {
                     star_direction(star, scene.orientation.epoch.years_since_j2000_tt())
                 })
             }
-            SkyObject::DeepSky(index) => self
-                .catalogs
-                .deep_sky
-                .get(index as usize)
-                .map(|record| DVec3::from_array(record.direction_j2000.map(f64::from))),
         }
     }
 
-    fn object_angular_radius(&self, scene: &Scene, object: SkyObject) -> f64 {
+    fn object_angular_radius(scene: &Scene, object: SkyObject) -> f64 {
         match object {
             SkyObject::Body(body) => scene
                 .body_state(body)
                 .map_or(0.0, |state| state.angular_radius_rad),
-            SkyObject::DeepSky(index) => self
-                .catalogs
-                .deep_sky
-                .get(index as usize)
-                .map_or(0.0, |record| f64::from(record.major_axis_rad) / 2.0),
             SkyObject::Star(_) | SkyObject::Satellite(_) => 0.0,
         }
     }
@@ -100,7 +89,6 @@ impl SkyView {
         match object {
             SkyObject::Body(id) => id.name(&self.catalogs.solar_system).to_owned(),
             SkyObject::Star(index) => self.catalogs.star_title(index),
-            SkyObject::DeepSky(index) => self.catalogs.deep_sky_title(index),
             SkyObject::Satellite(norad_id) => self
                 .satellites
                 .iter()
@@ -216,28 +204,6 @@ impl SkyView {
                 )
             })
             .take(MAX_STAR_LABELS);
-        let deep_sky_labels = self.catalogs.sprites.iter().filter_map(|sprite| {
-            let index = sprite.deep_sky_index;
-            let record = self.catalogs.deep_sky.get(index as usize)?;
-            let layer = if record.kind().is_nebula() {
-                Layer::Nebulae
-            } else {
-                Layer::Galaxies
-            };
-            let opacity = visibility.opacity(layer) as f32;
-            let direction = DVec3::from_array(record.direction_j2000.map(f64::from));
-            let radius_px = f64::from(record.major_axis_rad) / 2.0
-                * projection.pixels_per_radian(projection.apparent_horizontal(direction));
-
-            (opacity > 0.0 && radius_px > DEEP_SKY_LABEL_MIN_RADIUS_PX).then_some(())?;
-
-            label_at(
-                direction,
-                radius_px * 0.7,
-                self.catalogs.deep_sky_title(index),
-                theme.faint().opacity(opacity),
-            )
-        });
         let selected_satellite_label = self.selection.and_then(|selection| match selection {
             SkyObject::Satellite(_) => label_at(
                 self.object_direction(scene, selection)?,
@@ -276,7 +242,6 @@ impl SkyView {
 
         body_labels
             .chain(star_labels)
-            .chain(deep_sky_labels)
             .chain(selected_satellite_label)
             .chain(cardinal_labels)
             .collect()
@@ -288,7 +253,7 @@ impl SkyView {
             .projection
             .apparent_horizontal(self.object_direction(scene, selection)?);
         let point = scene.projection.project_horizontal(horizontal)?;
-        let radius_px = (self.object_angular_radius(scene, selection)
+        let radius_px = (Self::object_angular_radius(scene, selection)
             * scene.projection.pixels_per_radian(horizontal)
             + RETICLE_PADDING_PX)
             .max(RETICLE_MIN_RADIUS_PX);
@@ -333,7 +298,7 @@ impl SkyView {
             .projection
             .apparent_horizontal(self.object_direction(scene, hovered)?);
         let point = scene.projection.project_horizontal(horizontal)?;
-        let radius_px = self.object_angular_radius(scene, hovered)
+        let radius_px = Self::object_angular_radius(scene, hovered)
             * scene.projection.pixels_per_radian(horizontal);
         let title = self.object_title(hovered);
 

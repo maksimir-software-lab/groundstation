@@ -10,7 +10,6 @@ pub enum TextureSlot {
     Moon,
     Planets,
     SaturnRing,
-    Sprites,
     Earth,
     /// Street map tiles stitched for the location globe's current view.
     Map,
@@ -19,12 +18,11 @@ pub enum TextureSlot {
 }
 
 impl TextureSlot {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 7] = [
         Self::MilkyWay,
         Self::Moon,
         Self::Planets,
         Self::SaturnRing,
-        Self::Sprites,
         Self::Earth,
         Self::Map,
         Self::Horizon,
@@ -36,7 +34,6 @@ impl TextureSlot {
             Self::Moon => "moon",
             Self::Planets => "planets",
             Self::SaturnRing => "saturn ring",
-            Self::Sprites => "sprites",
             Self::Earth => "earth",
             Self::Map => "map",
             Self::Horizon => "horizon",
@@ -45,7 +42,7 @@ impl TextureSlot {
 
     pub fn dimension(self) -> wgpu::TextureViewDimension {
         match self {
-            Self::Planets | Self::Sprites => wgpu::TextureViewDimension::D2Array,
+            Self::Planets => wgpu::TextureViewDimension::D2Array,
             Self::MilkyWay
             | Self::Moon
             | Self::SaturnRing
