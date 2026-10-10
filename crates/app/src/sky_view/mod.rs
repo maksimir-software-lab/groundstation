@@ -470,6 +470,12 @@ impl SkyView {
             return;
         };
 
+        // Most targets are satellites; matching before they load would pick a star whose
+        // name merely contains the query.
+        if self.ground_station.catalog_status == ground_station::CatalogStatus::Loading {
+            return;
+        }
+
         if let Some(object) = self
             .search_index
             .find(query, &self.catalogs, &self.satellites)
