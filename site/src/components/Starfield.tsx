@@ -1,6 +1,7 @@
 import { createSignal, onSettled } from "solid-js";
 
 const STAR_COUNT = 3_600;
+const FRAME_INTERVAL_IN_MS = 1_000 / 30;
 const STAR_SEED = 0x5eed_5747;
 /// The sky turns around a pole above the top of the frame, like the app's welcome.
 const DRIFT_RAD_PER_SECOND = 0.006;
@@ -116,7 +117,7 @@ export const Starfield = () => {
     const isReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const satellites: Satellite[] = [];
     const size = { width: 0, height: 0 };
-    const frame = { handle: 0, lastSatelliteInMs: -SATELLITE_INTERVAL_IN_MS / 2 };
+    const frame = { handle: 0, lastDrawInMs: -FRAME_INTERVAL_IN_MS, lastSatelliteInMs: -SATELLITE_INTERVAL_IN_MS / 2 };
 
     const resize = () => {
       const pixelRatio = Math.min(window.devicePixelRatio, MAX_DEVICE_PIXEL_RATIO);
@@ -126,9 +127,20 @@ export const Starfield = () => {
       element.width = Math.round(size.width * pixelRatio);
       element.height = Math.round(size.height * pixelRatio);
       context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+
+      if (isReducedMotion) {
+        draw(0);
+      }
     };
 
     const draw = (timeInMs: number) => {
+      if (!isReducedMotion && timeInMs - frame.lastDrawInMs < FRAME_INTERVAL_IN_MS) {
+        frame.handle = requestAnimationFrame(draw);
+
+        return;
+      }
+
+      frame.lastDrawInMs = timeInMs;
       const seconds = isReducedMotion ? 0 : timeInMs / MILLISECONDS_PER_SECOND;
       const poleX = size.width * 0.5;
       const poleY = size.height * POLE_HEIGHT_FRACTION;
@@ -178,7 +190,9 @@ export const Starfield = () => {
 
     resize();
     window.addEventListener("resize", resize);
-    frame.handle = requestAnimationFrame(draw);
+    if (!isReducedMotion) {
+      frame.handle = requestAnimationFrame(draw);
+    }
 
     return () => {
       cancelAnimationFrame(frame.handle);
