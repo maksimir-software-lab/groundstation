@@ -16,7 +16,7 @@ use super::SkyView;
 use crate::{
     animation::Smoothed,
     camera::projection_scale,
-    scene::{HIGHLIGHT_COLOR, Scene, SkyObject},
+    scene::{HIGHLIGHT_COLOR, Scene, SkyObject, polyline, trail_steps},
     ui::{Theme, chip},
 };
 
@@ -401,33 +401,20 @@ impl SkyView {
                 let state = satellite.state_at(orientation.epoch)?;
                 let period_seconds =
                     orbit_period_seconds(state.position_km, state.velocity_km_per_second)?;
-                let positions: Vec<DVec3> = (0..=ORBIT_SAMPLES)
-                    .filter_map(|sample| {
-                        let offset_seconds = period_seconds * sample as f64 / ORBIT_SAMPLES as f64;
-
+                let positions: Vec<_> = trail_steps(ORBIT_SAMPLES, period_seconds)
+                    .filter_map(|(offset_seconds, alpha)| {
                         satellite
                             .state_at(orientation.epoch.offset_by_seconds(offset_seconds))
-                            .map(|later| later.position_km / EARTH_RADIUS_KM)
+                            .map(|past| (past.position_km / EARTH_RADIUS_KM, alpha))
                     })
                     .collect();
 
-                Some(
-                    positions
-                        .windows(2)
-                        .filter_map(|pair| match pair {
-                            [start, end] => Some(LineSegment {
-                                start: to_f32(*start),
-                                start_alpha: 1.0,
-                                end: to_f32(*end),
-                                end_alpha: 1.0,
-                                color: SELECTED_COLOR
-                                    .map(|channel| channel * ORBIT_LINE_BRIGHTNESS),
-                                width_px: ORBIT_LINE_WIDTH_PX,
-                            }),
-                            _ => None,
-                        })
-                        .collect::<Vec<_>>(),
-                )
+                Some(polyline(
+                    &positions,
+                    SELECTED_COLOR,
+                    ORBIT_LINE_BRIGHTNESS,
+                    ORBIT_LINE_WIDTH_PX,
+                ))
             })
             .unwrap_or_default();
         let maybe_selected_world = maybe_selected

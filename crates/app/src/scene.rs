@@ -50,18 +50,13 @@ const HIGHLIGHT_ECLIPSED_COLOR: [f32; 3] = [0.42, 0.3, 0.1];
 const SATELLITE_MIN_VISIBILITY_MAGNITUDES: f64 = 0.6;
 const SATELLITE_ECLIPSED_VISIBILITY_MAGNITUDES: f64 = 0.3;
 const SATELLITE_HEADING_STEP_SECONDS: f64 = 1.0;
-const TRAIL_SECONDS: f64 = 60.0;
-const TRAIL_SEGMENTS: usize = 10;
+const TRAIL_SECONDS: f64 = 360.0;
+const TRAIL_SEGMENTS: usize = 20;
 const TRAIL_COLOR: [f32; 3] = [0.78, 0.86, 1.0];
 const TRAIL_BRIGHTNESS: f32 = 0.045;
-/// Beyond the fade, every trail continues as a barely visible path for a few minutes.
-const FAINT_PATH_SECONDS: f64 = 360.0;
-const FAINT_PATH_SEGMENTS: usize = 10;
-const FAINT_PATH_INTENSITY: f32 = 0.003;
 /// Trails are as bright as their satellite, relative to this magnitude, within limits.
 const TRAIL_REFERENCE_MAGNITUDE: f64 = 2.5;
 const MIN_TRAIL_BRIGHTNESS_FACTOR: f64 = 0.08;
-const TRAIL_FADE_EXPONENT: f32 = 1.4;
 const TRAIL_WIDTH_PX: f32 = 1.0;
 const TRAIL_SCREEN_MARGIN_PX: f64 = 200.0;
 const ECLIPSED_TRAIL_DIMMING: f32 = 0.35;
@@ -375,7 +370,7 @@ impl Scene {
                             visible.satellite_index,
                             &samples,
                             &orientation,
-                            (brightness, FAINT_PATH_INTENSITY * trail_opacity),
+                            brightness,
                             if input
                                 .satellite_highlight
                                 .is_highlighted(visible.satellite_index)
@@ -653,7 +648,7 @@ impl Scene {
     }
 }
 
-fn polyline(
+pub(crate) fn polyline(
     points: &[(DVec3, f32)],
     color: [f32; 3],
     brightness: f32,
@@ -675,47 +670,29 @@ fn polyline(
         .collect()
 }
 
-/// One sample along every satellite's trail: when it was, the observer's horizon at that
-/// moment, and how much of the head and faint intensities it carries.
 struct TrailSample {
     epoch: Epoch,
     horizon_frame: HorizonFrame,
-    head_weight: f32,
-    faint_weight: f32,
+    alpha: f32,
 }
 
-/// Samples shared by all trails this frame: a bright stretch fading from the satellite,
-/// then a constant faint path so trails read as orbits rather than shooting stars. The
-/// horizon frames are computed once here instead of once per satellite.
+pub(crate) fn trail_steps(
+    segments: usize,
+    duration_seconds: f64,
+) -> impl Iterator<Item = (f64, f32)> {
+    (0..=segments).map(move |segment| {
+        let fraction = segment as f64 / segments as f64;
+
+        (-duration_seconds * fraction, (1.0 - fraction) as f32)
+    })
+}
+
 fn trail_samples(horizon_frame: &HorizonFrame, orientation: &SkyOrientation) -> Vec<TrailSample> {
-    let fade = (0..=TRAIL_SEGMENTS).map(|segment| {
-        let fraction = segment as f32 / TRAIL_SEGMENTS as f32;
-        let head_weight = (1.0 - fraction).powf(TRAIL_FADE_EXPONENT);
-
-        (
-            TRAIL_SECONDS * f64::from(fraction),
-            head_weight,
-            1.0 - head_weight,
-        )
-    });
-    let faint = (1..=FAINT_PATH_SEGMENTS).map(|segment| {
-        let seconds_ago = TRAIL_SECONDS
-            + (FAINT_PATH_SECONDS - TRAIL_SECONDS) * segment as f64 / FAINT_PATH_SEGMENTS as f64;
-        let faint_weight = if segment == FAINT_PATH_SEGMENTS {
-            0.0
-        } else {
-            1.0
-        };
-
-        (seconds_ago, 0.0, faint_weight)
-    });
-
-    fade.chain(faint)
-        .map(|(seconds_ago, head_weight, faint_weight)| TrailSample {
-            epoch: orientation.epoch.offset_by_seconds(-seconds_ago),
-            horizon_frame: horizon_frame.advanced_by(-seconds_ago),
-            head_weight,
-            faint_weight,
+    trail_steps(TRAIL_SEGMENTS, TRAIL_SECONDS)
+        .map(|(offset_seconds, alpha)| TrailSample {
+            epoch: orientation.epoch.offset_by_seconds(offset_seconds),
+            horizon_frame: horizon_frame.advanced_by(offset_seconds),
+            alpha,
         })
         .collect()
 }
@@ -725,10 +702,9 @@ fn satellite_trail(
     satellite_index: usize,
     samples: &[TrailSample],
     orientation: &SkyOrientation,
-    (head_intensity, faint_intensity): (f32, f32),
+    brightness: f32,
     color: [f32; 3],
 ) -> Vec<LineSegment> {
-    let head_intensity = head_intensity.max(faint_intensity);
     let points: Vec<(DVec3, f32)> = samples
         .iter()
         .filter_map(|sample| {
@@ -737,15 +713,15 @@ fn satellite_trail(
 
             Some((
                 orientation.j2000_from_horizontal_vector(horizontal),
-                head_intensity * sample.head_weight + faint_intensity * sample.faint_weight,
+                sample.alpha,
             ))
         })
         .collect();
 
-    polyline(&points, color, 1.0, TRAIL_WIDTH_PX)
+    polyline(&points, color, brightness, TRAIL_WIDTH_PX)
 }
 
-/// One full revolution centered on now; only the part above the horizon shows.
+/// The previous revolution; only the part above the horizon shows.
 fn satellite_orbit(
     satellite: &Satellite,
     horizon_frame: &HorizonFrame,
@@ -758,13 +734,12 @@ fn satellite_orbit(
     else {
         return Vec::new();
     };
-    let points: Vec<(DVec3, f32)> = (0..=ORBIT_SEGMENTS)
-        .filter_map(|segment| {
-            let offset_seconds = period_seconds * (segment as f64 / ORBIT_SEGMENTS as f64 - 0.5);
+    let points: Vec<(DVec3, f32)> = trail_steps(ORBIT_SEGMENTS, period_seconds)
+        .filter_map(|(offset_seconds, alpha)| {
             let state = satellite.state_at(orientation.epoch.offset_by_seconds(offset_seconds))?;
             let horizontal = horizon_frame.advanced_by(offset_seconds).horizontal(&state);
 
-            Some((orientation.j2000_from_horizontal_vector(horizontal), 1.0))
+            Some((orientation.j2000_from_horizontal_vector(horizontal), alpha))
         })
         .collect();
 
@@ -897,6 +872,21 @@ pub fn smoothstep(edge_low: f64, edge_high: f64, value: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn trail_fades_continuously_from_the_current_position_into_the_past() {
+        let points: Vec<_> = trail_steps(4, 360.0)
+            .map(|(seconds, alpha)| (DVec3::X * seconds, alpha))
+            .collect();
+        let segments = polyline(&points, TRAIL_COLOR, TRAIL_BRIGHTNESS, TRAIL_WIDTH_PX);
+
+        assert_eq!(segments.len(), 4);
+        for (index, segment) in segments.iter().enumerate() {
+            assert_eq!(segment.start[0], -90.0 * index as f32);
+            assert_eq!(segment.start_alpha, 1.0 - 0.25 * index as f32);
+            assert_eq!(segment.end_alpha, 1.0 - 0.25 * (index + 1) as f32);
+        }
+    }
 
     #[test]
     fn daylight_hides_faint_stars() {
