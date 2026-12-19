@@ -9,7 +9,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
 use groundstation_astro::satellites::{Satellite, parse_general_perturbations};
 
 const CELESTRAK_URL: &str = "https://celestrak.org/NORAD/elements/gp.php";
@@ -45,24 +45,42 @@ fn load_group(group: &str, is_offline: bool) -> Result<Vec<Satellite>> {
                 .is_ok_and(|age| age < CACHE_FRESHNESS)
         });
 
-    let json = match maybe_cached {
-        Some(cached) if is_fresh || is_offline => cached,
-        maybe_stale => match download(group) {
-            Ok(downloaded) => {
-                if let Err(error) = write_cache(&cache_path, &downloaded) {
-                    log::warn!("could not cache satellites: {error:#}");
-                }
+    if is_offline || is_fresh {
+        if let Some(cached) = &maybe_cached
+            && let Ok(satellites) = parse_catalog(cached)
+        {
+            return Ok(satellites);
+        }
+        if is_offline {
+            return Ok(Vec::new());
+        }
+    }
 
-                downloaded
-            }
-            Err(error) => maybe_stale.with_context(|| format!("downloading {group}: {error:#}"))?,
-        },
-    };
+    let refreshed = download(group).and_then(|json| {
+        let satellites = parse_catalog(&json)?;
+        if let Err(error) = write_cache(&cache_path, &json) {
+            log::warn!("could not cache satellites: {error:#}");
+        }
+        Ok(satellites)
+    });
 
-    Ok(parse_general_perturbations(&json)?)
+    match (refreshed, maybe_cached) {
+        (Err(error), Some(cached)) => {
+            log::warn!("using cached {group} orbits: {error:#}");
+            parse_catalog(&cached)
+        }
+        (result, _) => result,
+    }
+}
+
+fn parse_catalog(json: &str) -> Result<Vec<Satellite>> {
+    let satellites = parse_general_perturbations(json)?;
+    ensure!(!satellites.is_empty(), "no usable orbital elements");
+    Ok(satellites)
 }
 
 fn download(group: &str) -> Result<String> {
+    crate::network::ensure_online(CELESTRAK_URL)?;
     let mut body = String::new();
 
     ureq::get(CELESTRAK_URL)
@@ -101,7 +119,26 @@ fn write_cache(path: &PathBuf, contents: &str) -> Result<()> {
         fs::create_dir_all(parent)?;
     }
 
-    fs::write(path, contents)?;
+    let temporary = path.with_extension(format!("{}.tmp", std::process::id()));
+    fs::write(&temporary, contents)?;
+    fs::rename(temporary, path)?;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_empty_or_invalid_catalogs() {
+        for contents in ["[]", "not a catalog", "[{}]"] {
+            assert!(parse_catalog(contents).is_err());
+        }
+    }
+
+    #[test]
+    fn offline_without_a_cache_returns_immediately() {
+        assert!(load_group("uncached-test-group", true).unwrap().is_empty());
+    }
 }

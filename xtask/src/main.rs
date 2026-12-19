@@ -55,6 +55,7 @@ enum Task {
     },
     /// Build a release `Groundstation.app` bundle in `target/release`.
     Bundle,
+    VerifyDownload,
     /// Build, sign, package and notarize a DMG for direct download. Reads the signing
     /// identity from `GROUNDSTATION_SIGNING_IDENTITY`, and notarizes with the notarytool keychain
     /// profile in `GROUNDSTATION_NOTARY_PROFILE` or the App Store Connect API key in
@@ -105,6 +106,7 @@ fn main() -> Result<()> {
             &workspace_root().join("assets/catalogs"),
             limiting_magnitude,
         ),
+        Task::VerifyDownload => release::verify_download(),
         Task::Bundle => bundle::build().map(|_| ()),
         Task::Release { is_unsigned } => release::run_release(is_unsigned),
     }

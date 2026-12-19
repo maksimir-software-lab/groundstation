@@ -83,8 +83,20 @@ pub enum CatalogStatus {
 
 struct CachedPasses {
     norad_id: u64,
-    observer_key: (i64, i64),
+    observer_key: (i64, i64, i64),
+    predicted_at_seconds: f64,
     passes: Vec<Pass>,
+}
+
+impl CachedPasses {
+    fn covers(&self, now_seconds: f64) -> bool {
+        const REFRESH_SECONDS: f64 = 900.0;
+        (0.0..REFRESH_SECONDS).contains(&(now_seconds - self.predicted_at_seconds))
+            && self
+                .passes
+                .first()
+                .is_none_or(|pass| pass.set.unix_seconds() > now_seconds)
+    }
 }
 
 pub struct GroundStation {
@@ -119,10 +131,11 @@ fn highlight_color() -> Hsla {
     .into()
 }
 
-fn observer_key(orientation: &SkyOrientation) -> (i64, i64) {
+fn observer_key(orientation: &SkyOrientation) -> (i64, i64, i64) {
     (
         (orientation.observer.latitude_rad * KEY_STEPS_PER_RADIAN).round() as i64,
         (orientation.observer.longitude_rad * KEY_STEPS_PER_RADIAN).round() as i64,
+        orientation.observer.elevation_m.round() as i64,
     )
 }
 
@@ -413,10 +426,7 @@ impl SkyView {
             .is_some_and(|cached| {
                 cached.norad_id == norad_id
                     && cached.observer_key == key
-                    && cached
-                        .passes
-                        .first()
-                        .is_none_or(|pass| pass.set.unix_seconds() > now_seconds)
+                    && cached.covers(now_seconds)
             });
 
         if is_current {
@@ -440,6 +450,7 @@ impl SkyView {
         self.ground_station.maybe_passes = Some(CachedPasses {
             norad_id,
             observer_key: key,
+            predicted_at_seconds: now_seconds,
             passes,
         });
     }
@@ -1054,6 +1065,10 @@ impl SkyView {
             .absolute()
             .right(px(PANEL_INSET_PX))
             .top(px(PANEL_TOP_PX))
+            .max_h(px(self.viewport.height_px as f32
+                - PANEL_TOP_PX
+                - PANEL_INSET_PX))
+            .overflow_y_scroll()
             .w(px(PANEL_WIDTH_PX))
             .p(px(PANEL_PADDING_PX))
             .child(content)
@@ -1064,6 +1079,19 @@ impl SkyView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn empty_pass_predictions_expire_and_do_not_survive_rewinding() {
+        let cached = CachedPasses {
+            norad_id: 25_544,
+            observer_key: (0, 0, 0),
+            predicted_at_seconds: 1_000.0,
+            passes: vec![],
+        };
+        assert!(cached.covers(1_001.0));
+        assert!(!cached.covers(999.0));
+        assert!(!cached.covers(2_000.0));
+    }
 
     #[test]
     fn splits_paths_at_the_map_edge() {

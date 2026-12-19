@@ -1,4 +1,4 @@
-//! groundstation: a minimal, fast planetarium for macOS.
+//! groundstation: a satellite tracker for macOS.
 
 mod animation;
 mod camera;
@@ -73,7 +73,7 @@ struct Arguments {
     /// Start at this moment instead of now, e.g. `2026-12-24T22:00:00+01:00`.
     #[arg(long)]
     time: Option<jiff::Timestamp>,
-    /// Select and follow an object at startup, e.g. `Saturn`, `M31`, `ISS`.
+    /// Select and follow an object at startup, e.g. `ISS`, `Hubble`, `NORAD 25544`.
     #[arg(long)]
     target: Option<String>,
     /// Never touch the network; use cached satellite data only.
@@ -100,7 +100,7 @@ fn main() -> Result<()> {
             cx.bind_keys(sky_view::key_bindings());
             cx.on_action(sky_view::quit);
             cx.set_menus(vec![
-                Menu::new("groundstation").items([MenuItem::action("Quit groundstation", Quit)]),
+                Menu::new("Groundstation").items([MenuItem::action("Quit Groundstation", Quit)]),
             ]);
 
             let bounds = Bounds::centered(
@@ -111,7 +111,7 @@ fn main() -> Result<()> {
             let window_options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 titlebar: Some(TitlebarOptions {
-                    title: Some("groundstation".into()),
+                    title: Some("Groundstation".into()),
                     appears_transparent: true,
                     traffic_light_position: Some(point(
                         px(TRAFFIC_LIGHT_INSET_PX),

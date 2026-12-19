@@ -641,12 +641,10 @@ impl SkyView {
         let query = self.maybe_search_query.clone().unwrap_or_default();
         let maybe_match = self
             .search_index
-            .find(&query, &self.catalogs, &self.satellites)
+            .find(&query, &self.catalogs)
             .map(|object| self.object_title(object));
         let hint = match (&maybe_match, query.is_empty()) {
-            (_, true) => {
-                "Planets, stars, galaxies, nebulae, satellites, M31, HIP 32349 …".to_owned()
-            }
+            (_, true) => "Search by name or NORAD ID, e.g. ISS, Hubble, 25544 …".to_owned(),
             (Some(title), false) => format!("↵  {title}"),
             (None, false) => "No match".to_owned(),
         };

@@ -12,6 +12,9 @@ mod overlays;
 mod settings_panel;
 mod street_map;
 mod time_panel;
+mod updates;
+mod usage;
+pub(crate) use usage::Usage;
 
 use std::{
     cell::RefCell,
@@ -183,6 +186,8 @@ pub struct SkyView {
     landscape: landscape::Landscape,
     onboarding: onboarding::Onboarding,
     settings: Settings,
+    update: updates::Update,
+    next_usage_check: Instant,
     location_name: String,
     observer_latitude: Smoothed,
     observer_longitude: Smoothed,
@@ -327,6 +332,8 @@ impl SkyView {
                 NIGHT_VISION_RATE_PER_SECOND,
             ),
             settings: options.settings,
+            update: updates::Update::Idle,
+            next_usage_check: Instant::now(),
             selection: None,
             is_following: false,
             maybe_locked_follow: None,
@@ -357,34 +364,41 @@ impl SkyView {
         };
 
         view.resolve_pending_target(cx);
-        view.load_textures(&texture_loader::SKY_SLOTS, cx);
+        view.check_for_updates(cx);
+        for slot in texture_loader::SKY_SLOTS {
+            view.load_texture(slot, cx);
+        }
         view.ensure_earth_texture(cx);
         view.face_observer_in_orbit();
 
         view
     }
 
-    fn load_textures(&self, slots: &'static [TextureSlot], cx: &mut Context<Self>) {
+    fn load_texture(&self, slot: TextureSlot, cx: &mut Context<Self>) {
         if self.renderer.is_err() {
             return;
         }
 
-        let loading = cx.background_spawn(async move { texture_loader::load_all(slots) });
+        let loading = cx.background_spawn(async move {
+            let texture = texture_loader::load(slot);
+            texture_loader::release_scratch_memory();
+            texture
+        });
 
         cx.spawn(async move |this, cx| {
-            let textures = loading.await;
-
-            this.update(cx, |view, cx| {
-                if let Ok(renderer) = &view.renderer {
-                    for (slot, texture) in &textures {
-                        if let Err(error) = renderer.borrow_mut().set_texture(*slot, texture) {
-                            log::error!("could not upload the {} texture: {error}", slot.label());
-                        }
-                    }
+            let texture = match loading.await {
+                Ok(texture) => texture,
+                Err(error) => {
+                    log::error!("could not load the {} texture: {error:#}", slot.label());
+                    return;
                 }
-
-                drop(textures);
-                texture_loader::release_scratch_memory();
+            };
+            this.update(cx, |view, cx| {
+                if let Ok(renderer) = &view.renderer
+                    && let Err(error) = renderer.borrow_mut().set_texture(slot, &texture)
+                {
+                    log::error!("could not upload the {} texture: {error}", slot.label());
+                }
 
                 cx.notify();
             })
@@ -397,12 +411,13 @@ impl SkyView {
         if !self.is_earth_texture_requested {
             self.is_earth_texture_requested = true;
             crate::places::warm_up();
-            self.load_textures(&[TextureSlot::Earth], cx);
+            self.load_texture(TextureSlot::Earth, cx);
         }
     }
 
     pub fn set_satellites(&mut self, satellites: Vec<Satellite>, cx: &mut Context<Self>) {
         log::info!("loaded {} satellites", satellites.len());
+        self.search_index.set_satellites(&satellites);
         self.satellites = Arc::new(satellites);
         self.satellite_tracks = SatelliteTracks::new(self.satellites.clone());
         self.satellite_categories = self
@@ -476,10 +491,7 @@ impl SkyView {
             return;
         }
 
-        if let Some(object) = self
-            .search_index
-            .find(query, &self.catalogs, &self.satellites)
-        {
+        if let Some(object) = self.search_index.find(query, &self.catalogs) {
             self.maybe_pending_target = None;
             self.select(Some(object), true, cx);
         }
@@ -834,7 +846,6 @@ impl SkyView {
             .min(MAX_FRAME_SECONDS);
 
         self.last_frame_instant = now;
-
         let (scene, is_animating) = self.build_frame_scene(frame_seconds);
         let needs_next_frame = self.schedule_redraw(&scene, is_animating);
         let needs_presenting_again = self
@@ -1164,9 +1175,7 @@ impl SkyView {
         match keystroke.key.as_str() {
             "escape" => self.close_search(),
             "enter" => {
-                let maybe_found = self
-                    .search_index
-                    .find(query, &self.catalogs, &self.satellites);
+                let maybe_found = self.search_index.find(query, &self.catalogs);
 
                 self.close_search();
 
@@ -1363,6 +1372,10 @@ impl Render for SkyView {
 
         self.last_frame_instant = now;
 
+        if now >= self.next_usage_check && window.is_window_active() {
+            self.check_usage(now, cx);
+        }
+
         if let Some(native_view) = &self.native_view {
             native_view.sync_scale(f64::from(window.scale_factor()));
         }
@@ -1455,6 +1468,7 @@ impl Render for SkyView {
                 .children(self.compass(theme).filter(|_| is_chrome_visible))
                 .children(is_chrome_visible.then(|| self.toolbar(theme, cx)))
                 .children(is_chrome_visible.then(|| self.view_switch(theme, cx)))
+                .children(self.update_notice(theme, cx))
                 .children(self.time_panel(theme, cx))
                 .children(self.layers_panel(theme, cx))
                 .children(self.settings_panel(theme, cx))

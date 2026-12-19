@@ -9,7 +9,6 @@ use groundstation_assets::{
     transcode::{transcode_color_layers, transcode_two_channel_map},
 };
 use groundstation_render::TextureSlot;
-use rayon::prelude::*;
 
 const TEXTURE_ARCHIVE: &[u8] = include_bytes!("../../../assets/textures/textures.sgza");
 const CACHE_FORMAT_VERSION: u64 = 1;
@@ -113,18 +112,4 @@ pub fn release_scratch_memory() {
     unsafe {
         malloc_zone_pressure_relief(std::ptr::null_mut(), 0);
     }
-}
-
-/// Loads several slots in parallel, keeping those that succeed.
-pub fn load_all(slots: &[TextureSlot]) -> Vec<(TextureSlot, Vec<u8>)> {
-    slots
-        .par_iter()
-        .filter_map(|&slot| match load(slot) {
-            Ok(texture) => Some((slot, texture)),
-            Err(error) => {
-                log::error!("could not load the {} texture: {error:#}", slot.label());
-                None
-            }
-        })
-        .collect()
 }

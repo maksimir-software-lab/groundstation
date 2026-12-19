@@ -410,7 +410,7 @@ impl SkyView {
                 )
                 .into_any_element(),
             Step::GroundStation => column()
-                .gap(px(40.0))
+                .gap(px(24.0))
                 .child(headline(
                     theme,
                     &key,
@@ -424,6 +424,7 @@ impl SkyView {
                         .child(shortcut(theme, &key, "O", "Orbit or sky", 0.6))
                         .child(shortcut(theme, &key, "/", "Find a satellite", 0.72)),
                 )
+                .child(self.usage_control(theme, cx))
                 .into_any_element(),
         }
     }

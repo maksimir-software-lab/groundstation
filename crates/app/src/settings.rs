@@ -55,6 +55,7 @@ impl FrameRateLimit {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Preferences {
+    pub usage: crate::sky_view::Usage,
     pub star_brightness: f64,
     pub milky_way_brightness: f64,
     pub bloom_strength: f64,
@@ -68,6 +69,7 @@ pub struct Preferences {
 impl Default for Preferences {
     fn default() -> Self {
         Self {
+            usage: crate::sky_view::Usage::default(),
             star_brightness: 1.0,
             milky_way_brightness: 1.0,
             bloom_strength: 1.0,

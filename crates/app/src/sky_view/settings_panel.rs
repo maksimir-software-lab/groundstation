@@ -281,7 +281,7 @@ impl SkyView {
         )
     }
 
-    fn about_section(theme: Theme, cx: &mut Context<Self>) -> gpui::Div {
+    fn about_section(&self, theme: Theme, cx: &mut Context<Self>) -> gpui::Div {
         section(
             theme,
             "About",
@@ -291,12 +291,7 @@ impl SkyView {
                 .gap(px(6.0))
                 .px(px(8.0))
                 .py(px(4.0))
-                .child(
-                    div()
-                        .text_size(px(12.5))
-                        .text_color(theme.primary())
-                        .child(concat!("Groundstation ", env!("CARGO_PKG_VERSION"))),
-                )
+                .child(self.update_controls(theme, cx))
                 .child(
                     div()
                         .flex()
@@ -376,7 +371,13 @@ impl SkyView {
                     ],
                 ))
                 .child(divider())
-                .child(Self::about_section(theme, cx))
+                .child(section(
+                    theme,
+                    "Privacy",
+                    [self.usage_control(theme, cx).into_any_element()],
+                ))
+                .child(divider())
+                .child(self.about_section(theme, cx))
                 .into_any_element(),
         )
     }

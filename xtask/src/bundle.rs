@@ -13,7 +13,7 @@ pub const APP_NAME: &str = "Groundstation";
 /// `.icns` fallback for older systems.
 const ICON_SOURCE: &str = "assets/Groundstation.icon";
 const ICON_NAME: &str = "Groundstation";
-const COPYRIGHT: &str = "Copyright © 2026 Nico Möhn";
+const COPYRIGHT: &str = "Copyright © 2026 Maksimir software lab d.o.o.";
 pub const ACKNOWLEDGEMENTS_FILE: &str = "Acknowledgements.txt";
 /// Overrides `CFBundleVersion`, for example with a CI build number.
 const BUILD_NUMBER_VARIABLE: &str = "GROUNDSTATION_BUILD_NUMBER";

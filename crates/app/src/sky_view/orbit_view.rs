@@ -238,13 +238,20 @@ impl OrbitView {
         let range = (distance - 1.0).max(1e-4);
         let chase_eye = anchor
             + (anchor_up * self.chase_tilt_rad.cos() - heading * self.chase_tilt_rad.sin()) * range;
+        let turn = (chase * 2.0).min(1.0);
+        let approach = (chase * 2.0 - 1.0).max(0.0);
+        let approach = approach * approach * (3.0 - 2.0 * approach);
         let orbit_eye = DQuat::IDENTITY
-            .slerp(DQuat::from_rotation_arc(orbit_direction, anchor_up), chase)
+            .slerp(
+                DQuat::from_rotation_arc(orbit_direction, anchor_up),
+                turn * turn * (3.0 - 2.0 * turn),
+            )
             .mul_vec3(orbit_direction)
             * distance;
-        let position = orbit_eye.lerp(chase_eye, chase);
-        let target = anchor * chase;
-        let up = DVec3::Z.lerp(anchor_up, chase).normalize_or(DVec3::Z);
+        let position = orbit_eye.lerp(chase_eye, approach);
+        let position = position.normalize() * position.length().max(1.0001);
+        let target = anchor * approach;
+        let up = DVec3::Z.lerp(anchor_up, approach).normalize_or(DVec3::Z);
         let view = look_at(position, target, up);
         let near = (range * NEAR_PLANE_RANGE_FRACTION).min(MAX_NEAR_PLANE_EARTH_RADII);
         let projection = perspective(
@@ -668,6 +675,21 @@ mod tests {
             "altitude {camera_altitude}"
         );
         assert!(camera.position.distance(anchor) < 0.1);
+    }
+
+    #[test]
+    fn zooming_to_a_far_side_satellite_keeps_the_camera_above_earth() {
+        let mut view = OrbitView::new();
+        view.pitch_rad = 0.0;
+        for anchor in [-DVec3::X, -DVec3::Z, DVec3::Y, DVec3::X] {
+            for step in 0..=100 {
+                let distance = 1.9 - f64::from(step) * 0.007;
+                view.log_distance.snap(distance.ln());
+                let camera = view.camera(DVec2::new(1_280.0, 820.0), anchor * 1.06);
+                assert!(camera.position.length() > 1.0);
+                assert!(camera.view_projection.is_finite());
+            }
+        }
     }
 
     #[test]
